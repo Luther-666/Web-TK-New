@@ -408,16 +408,18 @@ const createLegacyPpdbSchema = z
     ),
     rencanaBayar: requiredTextField(2, 60, 'Skema pembayaran'),
     saluranBayar: requiredTextField(2, 80, 'Saluran pembayaran'),
-    penandatanganPernyataan: z.enum(PPDB_SIGNERS, {
-      errorMap: (issue) => {
-        if (issue.code === 'invalid_type' && issue.received === 'undefined') {
-          return { message: 'Penanda tangan surat pernyataan wajib dipilih.' };
-        }
-        return {
-          message: "Penanda tangan harus salah satu dari 'Ayah', 'Ibu', atau 'Wali Lainnya'."
-        };
-      }
-    }),
+    penandatanganPernyataan: z
+      .preprocess(
+        normalizeNullableString,
+        z
+          .enum(PPDB_SIGNERS, {
+            errorMap: () => ({
+              message: "Penanda tangan harus salah satu dari 'Ayah', 'Ibu', atau 'Wali Lainnya'."
+            })
+          })
+          .nullable()
+      )
+      .default(null),
     persetujuan: z.boolean({
       required_error: 'Persetujuan pendaftaran wajib diisi.',
       invalid_type_error: 'Persetujuan pendaftaran harus berupa boolean.'
@@ -491,13 +493,19 @@ const createLegacyPpdbSchema = z
           (val) => (val === undefined ? null : val),
           documentClaimSchema.nullable()
         ),
-        buktiBayar: z.preprocess(
-          (val) => (val === undefined ? null : val),
-          documentClaimSchema.nullable()
+        buktiBayar: z.object(
+          {
+            id: documentClaimSchema.shape.id,
+            uploadToken: documentClaimSchema.shape.uploadToken
+          },
+          {
+            required_error: 'Bukti pembayaran transfer wajib diunggah sebelum mengirim pendaftaran.',
+            invalid_type_error: 'Bukti pembayaran transfer wajib diunggah dengan format yang valid.'
+          }
         )
       },
       {
-        required_error: 'Dokumen persyaratan Akta Kelahiran dan KK wajib dilampirkan.',
+        required_error: 'Dokumen persyaratan Akta Kelahiran, KK, dan Bukti Pembayaran wajib dilampirkan.',
         invalid_type_error: 'Format dokumen persyaratan tidak valid.'
       }
     )
@@ -511,12 +519,9 @@ const createLegacyPpdbSchema = z
       });
     }
 
-    const docIds = [data.documents.akta.id, data.documents.kk.id];
+    const docIds = [data.documents.akta.id, data.documents.kk.id, data.documents.buktiBayar.id];
     if (data.documents.foto) {
       docIds.push(data.documents.foto.id);
-    }
-    if (data.documents.buktiBayar) {
-      docIds.push(data.documents.buktiBayar.id);
     }
     if (new Set(docIds).size !== docIds.length) {
       ctx.addIssue({

@@ -183,7 +183,7 @@
               <a href="#formulir-ppdb" class="btn btn-accent">Isi Formulir Pendaftaran</a>
               <a href="#biaya-pembayaran" class="btn btn-primary">
                 <i data-lucide="landmark" class="w-4 h-4" aria-hidden="true"></i>
-                <span>Info Pembayaran &amp; Upload Bukti</span>
+                <span>Lihat Rekening Pembayaran</span>
               </a>
             </div>
 
@@ -420,10 +420,10 @@
                   <p class="text-sm font-semibold text-ink">Fotokopi KTP Kedua Orang Tua / Wali (saat daftar ulang)</p>
                 </div>
               </li>
-              <li class="flex items-start gap-3 p-3 rounded-sm bg-cream/70 border border-sage-100">
-                <i data-lucide="check-circle-2" class="w-5 h-5 text-sage-600 shrink-0 mt-0.5" aria-hidden="true"></i>
+              <li class="flex items-start gap-3 p-3 rounded-sm bg-sun-soft/50 border border-sun">
+                <i data-lucide="check-circle-2" class="w-5 h-5 text-sage-700 shrink-0 mt-0.5" aria-hidden="true"></i>
                 <div>
-                  <p class="text-sm font-semibold text-ink">Pas Foto Anak Berwarna 3&times;4 (opsional unggah online, 2 lembar fisik)</p>
+                  <p class="text-sm font-semibold text-ink">Foto Bukti Pembayaran Transfer / Kuitansi TU (wajib diunggah di Tahap 1 sebelum membuka formulir)</p>
                 </div>
               </li>
             </ul>
@@ -485,75 +485,76 @@
       </div>
     </section>
 
-    <!-- 03. Informasi Pembayaran & Upload Bukti Transfer Susulan -->
+    <!-- 03. Informasi Pembayaran Pendaftaran -->
     <section id="biaya-pembayaran" class="py-12 sm:py-16 lg:py-20 bg-white">
       <div class="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
         <div class="section-head">
-          <p class="eyebrow">03. Pembayaran Pendaftaran &amp; Bukti Transfer</p>
-          <h2 class="mt-2">Informasi Pembayaran &amp; Unggah Bukti Transfer</h2>
-          <p>Silakan lakukan pembayaran melalui rekening resmi sekolah di bawah ini atau secara tunai di loket Tata Usaha, lalu unggah foto bukti transfer agar tercatat pada data pendaftaran siswa.</p>
+          <p class="eyebrow">03. Informasi Pembayaran Pendaftaran</p>
+          <h2 class="mt-2">Rekening Resmi &amp; Pembayaran Administrasi</h2>
+          <p>Lakukan pembayaran melalui rekening resmi sekolah di bawah ini atau secara tunai di loket Tata Usaha, lalu unggah foto bukti pembayaran pada <strong>Tahap 1 Formulir PPDB</strong> untuk membuka pengisian formulir pendaftaran.</p>
         </div>
 
         <div class="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Kiri: Informasi Rekening & Instruksi Pembayaran -->
-          <div class="lg:col-span-6 space-y-6">
-            <div class="card p-6 sm:p-7">
-              <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-sm bg-sage-100 text-sage-700 flex items-center justify-center shrink-0">
-                  <i data-lucide="landmark" class="w-5 h-5" aria-hidden="true"></i>
-                </span>
-                <div>
-                  <h3>Rekening Resmi Pembayaran PPDB</h3>
-                  <p class="text-xs text-muted">Pilih bank tujuan untuk menyalin nomor rekening</p>
-                </div>
-              </div>
-
-              <div role="tablist" aria-label="Pilih saluran pembayaran" class="mt-4 flex flex-wrap gap-2">
-                <button type="button" role="tab" aria-selected="true" data-pay-tab="bsi" class="btn btn-primary btn-sm">Bank BSI</button>
-                <button type="button" role="tab" aria-selected="false" data-pay-tab="bri" class="btn btn-secondary btn-sm">Bank BRI</button>
-              </div>
-
-              <div id="pay-panel-bank" class="mt-4 p-4 sm:p-5 rounded-sm bg-cream border border-sage-200 space-y-2.5">
-                <div>
-                  <p class="text-xs font-medium text-muted">Nama Bank</p>
-                  <p id="pay-bank-name" class="font-display font-bold text-base text-ink">Bank Syariah Indonesia (BSI)</p>
-                </div>
-
-                <div>
-                  <p class="text-xs font-medium text-muted">Nomor Rekening</p>
-                  <div class="flex flex-wrap items-center justify-between gap-2 mt-0.5">
-                    <code id="pay-bank-number" class="font-display font-bold text-base sm:text-lg tracking-wide text-ink">7297224586</code>
-                    <button
-                      type="button"
-                      id="pay-bank-copy"
-                      data-copy-text="7297224586"
-                      data-copy-message="Nomor rekening BSI (7297224586) berhasil disalin."
-                      class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50"
-                    >
-                      <i data-lucide="copy" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
-                      <span>Salin Rekening</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <p class="text-xs font-medium text-muted">Atas Nama Pemilik Rekening</p>
-                  <p class="text-sm font-bold text-ink">
-                    <span id="pay-bank-holder">Putri Mardika Margayanti</span>
-                    <span id="pay-bank-role" class="block text-xs font-normal text-muted mt-0.5">*Bendahara PPDB BA 'Aisyiyah Pacitan</span>
-                  </p>
-                </div>
-
-                <div class="pt-2 border-t border-sage-200/80 text-xs text-muted space-y-1">
-                  <p><strong class="text-ink">Keterangan / Instruksi Pembayaran:</strong></p>
-                  <p>1. Cantumkan berita transfer <code class="text-ink font-semibold">PPDB26_[Nama Anak]</code> saat melakukan transfer.</p>
-                  <p>2. Simpan foto struk atau tangkapan layar bukti transfer yang jelas terbaca.</p>
-                  <p>3. Unggah foto bukti pembayaran pada formulir di samping (atau langsung saat mengisi formulir pendaftaran).</p>
-                </div>
+          <div class="lg:col-span-7 card p-6 sm:p-8">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-sm bg-sage-100 text-sage-700 flex items-center justify-center shrink-0">
+                <i data-lucide="landmark" class="w-5 h-5" aria-hidden="true"></i>
+              </span>
+              <div>
+                <h3>Rekening Resmi Pembayaran PPDB</h3>
+                <p class="text-xs text-muted">Pilih bank tujuan untuk menyalin nomor rekening</p>
               </div>
             </div>
 
-            <div class="card p-6 space-y-3">
+            <div role="tablist" aria-label="Pilih saluran pembayaran" class="mt-4 flex flex-wrap gap-2">
+              <button type="button" role="tab" aria-selected="true" data-pay-tab="bsi" class="btn btn-primary btn-sm">Bank BSI</button>
+              <button type="button" role="tab" aria-selected="false" data-pay-tab="bri" class="btn btn-secondary btn-sm">Bank BRI</button>
+            </div>
+
+            <div id="pay-panel-bank" class="mt-4 p-4 sm:p-5 rounded-sm bg-cream border border-sage-200 space-y-2.5">
+              <div>
+                <p class="text-xs font-medium text-muted">Nama Bank</p>
+                <p id="pay-bank-name" class="font-display font-bold text-base text-ink">Bank Syariah Indonesia (BSI)</p>
+              </div>
+
+              <div>
+                <p class="text-xs font-medium text-muted">Nomor Rekening</p>
+                <div class="flex flex-wrap items-center justify-between gap-2 mt-0.5">
+                  <code id="pay-bank-number" class="font-display font-bold text-base sm:text-lg tracking-wide text-ink">7297224586</code>
+                  <button
+                    type="button"
+                    id="pay-bank-copy"
+                    data-copy-text="7297224586"
+                    data-copy-message="Nomor rekening BSI (7297224586) berhasil disalin."
+                    class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50"
+                  >
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                    <span>Salin Rekening</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p class="text-xs font-medium text-muted">Atas Nama Pemilik Rekening</p>
+                <p class="text-sm font-bold text-ink">
+                  <span id="pay-bank-holder">Putri Mardika Margayanti</span>
+                  <span id="pay-bank-role" class="block text-xs font-normal text-muted mt-0.5">*Bendahara PPDB BA 'Aisyiyah Pacitan</span>
+                </p>
+              </div>
+
+              <div class="pt-2 border-t border-sage-200/80 text-xs text-muted space-y-1">
+                <p><strong class="text-ink">Keterangan / Instruksi Pembayaran:</strong></p>
+                <p>1. Cantumkan berita transfer <code class="text-ink font-semibold">PPDB26_[Nama Anak]</code> saat melakukan transfer.</p>
+                <p>2. Simpan foto struk atau tangkapan layar bukti transfer yang jelas terbaca (JPG, PNG, atau WebP maks. 2 MB).</p>
+                <p>3. Unggah bukti pembayaran pada <strong>Tahap 1 Formulir PPDB</strong> di bawah untuk membuka formulir pendaftaran siswa.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kanan: Pembayaran Tunai (Cash Admin) & Tombol Mulai Tahap 1 -->
+          <div class="lg:col-span-5 space-y-6">
+            <div class="card p-6 sm:p-7 space-y-4">
               <div class="flex items-center gap-3">
                 <span class="w-10 h-10 rounded-sm bg-sun-soft text-ink flex items-center justify-center shrink-0">
                   <i data-lucide="store" class="w-5 h-5" aria-hidden="true"></i>
@@ -564,97 +565,24 @@
                 </div>
               </div>
               <p class="text-sm text-muted">
-                Orang tua juga dapat melakukan pembayaran tunai langsung di loket Tata Usaha BA 'Aisyiyah Pacitan pada hari <strong>Senin – Sabtu</strong> jam kerja sekolah untuk memperoleh kuitansi resmi.
+                Orang tua juga dapat melakukan pembayaran tunai langsung di loket Tata Usaha BA 'Aisyiyah Pacitan pada hari <strong>Senin – Sabtu</strong> jam kerja sekolah untuk memperoleh kuitansi resmi, lalu memfoto kuitansi tersebut saat mengunggah bukti pembayaran di Tahap 1.
               </p>
-              <a
-                href="#"
-                data-wa
-                data-wa-message="Assalamu'alaikum, saya ingin menanyakan rincian administrasi dan pembayaran PPDB Bustanul Athfal Aisyiyah Pacitan TA 2026/2027."
-                class="btn btn-secondary btn-sm w-full"
-              >
-                <i data-lucide="message-circle" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
-                <span>Tanya Administrasi via WhatsApp</span>
-              </a>
-            </div>
-          </div>
-
-          <!-- Kanan: Upload Bukti Pembayaran Terhubung Data Pendaftaran -->
-          <div class="lg:col-span-6 card p-6 sm:p-8 border-2 border-sun/80">
-            <div class="flex items-center gap-3">
-              <span class="w-11 h-11 rounded-sm bg-peach text-accent-700 flex items-center justify-center shrink-0">
-                <i data-lucide="upload-cloud" class="w-5 h-5" aria-hidden="true"></i>
-              </span>
-              <div>
-                <h3 class="text-lg font-extrabold">Upload Bukti Pembayaran (Setelah Transfer)</h3>
-                <p class="text-xs text-muted">Hubungkan foto bukti transfer dengan data pendaftaran siswa Anda</p>
+              <div class="space-y-2.5 pt-1">
+                <a href="#formulir-ppdb" class="btn btn-accent btn-sm w-full">
+                  <i data-lucide="upload" class="w-4 h-4" aria-hidden="true"></i>
+                  <span>Unggah Bukti &amp; Mulai Pendaftaran</span>
+                </a>
+                <a
+                  href="#"
+                  data-wa
+                  data-wa-message="Assalamu'alaikum, saya ingin menanyakan rincian administrasi dan pembayaran PPDB Bustanul Athfal Aisyiyah Pacitan TA 2026/2027."
+                  class="btn btn-secondary btn-sm w-full"
+                >
+                  <i data-lucide="message-circle" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                  <span>Tanya Administrasi via WhatsApp</span>
+                </a>
               </div>
             </div>
-
-            <form id="payment-proof-form" class="mt-6 space-y-4" novalidate>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label for="proof-reg-code" class="form-label">Kode Pendaftaran <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input
-                    id="proof-reg-code"
-                    name="reg_code"
-                    type="text"
-                    class="form-input uppercase"
-                    placeholder="Contoh: ABA-2026-0001"
-                    required
-                    aria-describedby="err-proof-reg-code"
-                  >
-                  <p id="err-proof-reg-code" class="form-error" hidden></p>
-                </div>
-
-                <div>
-                  <label for="proof-phone" class="form-label">Nomor Telepon Terdaftar <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input
-                    id="proof-phone"
-                    name="no_telepon"
-                    type="tel"
-                    class="form-input"
-                    placeholder="Nomor HP saat mendaftar"
-                    required
-                    aria-describedby="err-proof-phone"
-                  >
-                  <p id="err-proof-phone" class="form-error" hidden></p>
-                </div>
-              </div>
-
-              <div>
-                <div id="dropzone-proof-standalone" class="file-dropzone" data-dropzone>
-                  <label for="proof-file-input" class="form-label mb-0 flex items-center gap-2 cursor-pointer">
-                    <i data-lucide="image" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
-                    <span>Foto Bukti Transfer <span class="text-red-700" aria-hidden="true">*</span></span>
-                  </label>
-                  <input
-                    id="proof-file-input"
-                    name="proof_file"
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    required
-                    aria-describedby="err-proof-file"
-                    class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent-600 file:text-white hover:file:bg-accent-700 cursor-pointer"
-                  >
-                  <p class="text-xs text-muted">Format gambar JPG, PNG, atau WebP. Ukuran maksimal 2 MB. Pratinjau tampil otomatis sebelum dikirim.</p>
-                  <div id="preview-proof-standalone" hidden></div>
-                </div>
-                <p id="err-proof-file" class="form-error" hidden></p>
-              </div>
-
-              <div id="proof-success" role="status" class="p-4 rounded-sm bg-sage-50 border border-sage-300 space-y-1.5" hidden>
-                <p class="text-sm font-bold text-sage-800 flex items-center gap-2">
-                  <i data-lucide="check-circle-2" class="w-4 h-4 text-sage-700 shrink-0" aria-hidden="true"></i>
-                  <span>Bukti Pembayaran Berhasil Dikirim!</span>
-                </p>
-                <p id="proof-success-msg" class="text-xs text-sage-800"></p>
-              </div>
-
-              <button type="submit" id="proof-submit-btn" class="btn btn-primary w-full">
-                <i data-lucide="upload" class="w-4 h-4" aria-hidden="true"></i>
-                <span>Kirim Bukti Pembayaran</span>
-              </button>
-            </form>
           </div>
         </div>
       </div>
@@ -673,16 +601,16 @@
           <li class="card p-5 flex flex-col justify-between border-t-4 border-t-sage-600">
             <div>
               <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-sage-600 text-white font-display font-extrabold text-sm">1</span>
-              <h3 class="mt-4 text-base">Isi Formulir Resmi</h3>
-              <p class="mt-1.5 text-sm text-muted">Lengkapi lembar formulir resmi PPDB (data anak, orang tua, kesehatan, serta unggah Akta &amp; KK) melalui website.</p>
+              <h3 class="mt-4 text-base">Pembayaran &amp; Upload Bukti</h3>
+              <p class="mt-1.5 text-sm text-muted">Transfer ke rekening resmi BSI/BRI atau bayar tunai di TU, lalu unggah foto bukti pembayaran pada Tahap 1 untuk membuka formulir.</p>
             </div>
           </li>
 
           <li class="card p-5 flex flex-col justify-between border-t-4 border-t-sun">
             <div>
               <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-sun text-ink font-display font-extrabold text-sm">2</span>
-              <h3 class="mt-4 text-base">Pembayaran &amp; Upload Bukti</h3>
-              <p class="mt-1.5 text-sm text-muted">Transfer ke rekening resmi BSI/BRI lalu unggah foto bukti pembayaran di website, atau bayar tunai di TU.</p>
+              <h3 class="mt-4 text-base">Isi Formulir &amp; Unggah Berkas</h3>
+              <p class="mt-1.5 text-sm text-muted">Setelah bukti pembayaran terunggah, lengkapi Kartu Pendaftaran, Identitas Anak, Identitas Orang Tua, serta unggah Akta &amp; KK.</p>
             </div>
           </li>
 
@@ -727,28 +655,201 @@
       </div>
     </section>
 
-    <!-- Formulir Pendaftaran Online Resmi (Format Lembar Formulir Vertikal) -->
+    <!-- Formulir Pendaftaran Online Resmi (Gerbang 2 Tahap: Wajib Bukti Pembayaran di Tahap 1) -->
     <section id="formulir-ppdb" class="py-12 sm:py-16 lg:py-20 bg-white">
       <div class="max-w-4xl mx-auto px-5 sm:px-6 lg:px-8">
         <div class="section-head">
           <p class="eyebrow">05. Formulir Pendaftaran Resmi (TA 2026/2027)</p>
           <h2 class="mt-2">Formulir Pendaftaran Peserta Didik Baru</h2>
-          <p>Isi langsung lembar formulir resmi Bustanul Athfal 'Aisyiyah Pacitan di bawah ini. Pengisian tersimpan otomatis sebagai draft di perangkat Anda.</p>
+          <p>Pendaftaran dilakukan dalam 2 tahap: unggah <strong>Bukti Pembayaran Transfer</strong> terlebih dahulu pada Tahap 1 untuk membuka lembar pengisian formulir pendaftaran siswa pada Tahap 2.</p>
         </div>
 
-        <!-- Draft Autosave Bar -->
-        <div class="mt-6 p-4 rounded-md bg-cream border border-sage-200 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 text-sm text-ink">
-            <i data-lucide="save" class="w-4 h-4 text-sage-700 shrink-0" aria-hidden="true"></i>
-            <span id="ppdb-draft-status">Pengisian tersimpan otomatis sebagai draft di browser ini.</span>
-          </div>
-          <button type="button" id="ppdb-clear-draft" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50">
-            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
-            <span>Hapus Draft</span>
-          </button>
-        </div>
+        <!-- Indikator 2 Tahap -->
+        <ol class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Tahapan pengisian formulir PPDB">
+          <li id="ppdb-step-pill-1" class="flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50">
+            <span class="w-9 h-9 rounded-full bg-sage-600 text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0">1</span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-ink leading-tight">Tahap 1: Bukti Pembayaran</p>
+              <p id="ppdb-step1-status" class="text-xs text-sage-700 font-medium mt-0.5">Wajib diunggah sebelum lanjut</p>
+            </div>
+          </li>
+          <li id="ppdb-step-pill-2" class="flex items-center gap-3 p-4 rounded-md border border-sage-200 bg-cream/70 opacity-75">
+            <span id="ppdb-step2-num" class="w-9 h-9 rounded-full bg-sage-100 text-muted font-display font-extrabold text-sm flex items-center justify-center shrink-0">
+              <i data-lucide="lock" class="w-4 h-4" aria-hidden="true"></i>
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-ink leading-tight">Tahap 2: Formulir Pendaftaran</p>
+              <p id="ppdb-step2-status" class="text-xs text-muted mt-0.5">Terkunci sebelum upload bukti bayar</p>
+            </div>
+          </li>
+        </ol>
 
         <form id="ppdb-form" class="mt-6 card p-5 sm:p-9 space-y-8" novalidate>
+          <!-- =============================================================== -->
+          <!-- TAHAP 1: GERBANG WAJIB UPLOAD BUKTI PEMBAYARAN TRANSFER         -->
+          <!-- =============================================================== -->
+          <div id="ppdb-stage-1" class="space-y-6">
+            <div class="tricolor-accent-bar"></div>
+
+            <div class="p-4 sm:p-5 rounded-md bg-sun-soft/55 border border-sun flex items-start gap-3.5">
+              <span class="w-10 h-10 rounded-sm bg-white border border-sun text-accent-700 flex items-center justify-center shrink-0">
+                <i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i>
+              </span>
+              <div class="text-sm text-ink space-y-1">
+                <p class="font-bold">Tahap 1 (Wajib): Unggah Bukti Pembayaran Sebelum Mengisi Formulir</p>
+                <p class="text-xs sm:text-sm text-muted">
+                  Formulir pendaftaran hanya dapat dibuka setelah Bapak/Ibu mengunggah foto <strong>Bukti Pembayaran Transfer</strong> (BSI <code>7297224586</code> / BRI <code>006701006532536</code> a.n. Putri Mardika Margayanti) atau foto kuitansi pembayaran tunai dari loket TU sekolah.
+                </p>
+              </div>
+            </div>
+
+            <fieldset class="space-y-5">
+              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
+                1. Skema &amp; Saluran Pembayaran
+              </legend>
+
+              <div>
+                <span class="form-label">Skema Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
+                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="rencana_bayar" value="Transfer Lunas" class="mt-1 accent-sage-600 w-4 h-4 shrink-0" checked>
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Lunas di Awal</span>
+                      <span class="block text-xs text-muted mt-0.5">Pelunasan administrasi awal saat pendaftaran</span>
+                    </div>
+                  </label>
+
+                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="rencana_bayar" value="Transfer Bertahap / Cicilan" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Bertahap / Cicilan</span>
+                      <span class="block text-xs text-muted mt-0.5">Konfirmasi jadwal pelunasan dengan bendahara</span>
+                    </div>
+                  </label>
+
+                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="rencana_bayar" value="Bayar Langsung di TU Sekolah" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Tunai di TU Sekolah</span>
+                      <span class="block text-xs text-muted mt-0.5">Unggah foto kuitansi resmi dari loket TU</span>
+                    </div>
+                  </label>
+                </div>
+                <p id="err-rencana-bayar" class="form-error" hidden></p>
+              </div>
+
+              <div>
+                <span class="form-label">Pilih Saluran Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
+                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="saluran_bayar" value="Transfer Bank BSI" class="accent-sage-600 w-4 h-4 shrink-0" checked>
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Transfer Bank BSI</span>
+                      <span class="block text-xs text-muted">7297224586 a.n. Putri Mardika Margayanti</span>
+                    </div>
+                  </label>
+
+                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="saluran_bayar" value="Transfer Bank BRI" class="accent-sage-600 w-4 h-4 shrink-0">
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Transfer Bank BRI</span>
+                      <span class="block text-xs text-muted">006701006532536 a.n. Putri Mardika Margayanti</span>
+                    </div>
+                  </label>
+
+                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                    <input type="radio" name="saluran_bayar" value="Tunai di Loket TU Sekolah" class="accent-sage-600 w-4 h-4 shrink-0">
+                    <div>
+                      <span class="block text-sm font-bold text-ink">Cash Admin BA 'Aisyiyah Pacitan</span>
+                      <span class="block text-xs text-muted">Unggah foto kuitansi resmi loket TU</span>
+                    </div>
+                  </label>
+                </div>
+                <p id="err-saluran-bayar" class="form-error" hidden></p>
+
+                <div id="payment-channel-detail" class="mt-3 p-3.5 rounded-sm bg-sage-50 border border-sage-200 text-xs sm:text-sm text-sage-800">
+                  <strong>Instruksi:</strong> Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="space-y-3">
+              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
+                2. Unggah Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span>
+              </legend>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs text-muted">Unggah foto struk transfer atau kuitansi resmi loket TU yang jelas terbaca.</span>
+                <span class="chip chip-sun text-xs">Wajib &middot; JPG / PNG / WebP &middot; Maks. 2 MB</span>
+              </div>
+
+              <div id="dropzone-bukti-bayar" class="file-dropzone" data-dropzone>
+                <label for="doc-bukti-bayar" class="form-label mb-0 flex items-center gap-2 cursor-pointer">
+                  <i data-lucide="image-plus" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                  <span>Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span></span>
+                </label>
+                <input
+                  id="doc-bukti-bayar"
+                  name="bukti_bayar"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  required
+                  aria-describedby="err-doc-bukti-bayar"
+                  class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent-600 file:text-white hover:file:bg-accent-700 cursor-pointer"
+                >
+                <p class="text-xs text-muted">Pratinjau gambar akan tampil otomatis setelah file dipilih.</p>
+                <div id="preview-bukti-bayar" hidden></div>
+              </div>
+              <p id="err-doc-bukti-bayar" class="form-error" hidden></p>
+            </fieldset>
+
+            <div class="pt-4 border-t border-sage-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p id="ppdb-gate-hint" class="text-xs sm:text-sm text-muted flex items-center gap-2">
+                <i data-lucide="lock" class="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true"></i>
+                <span>Unggah foto bukti pembayaran terlebih dahulu untuk membuka formulir pendaftaran.</span>
+              </p>
+              <button type="button" id="ppdb-unlock-btn" class="btn btn-accent shrink-0" disabled aria-disabled="true">
+                <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Verifikasi &amp; Lanjut ke Formulir</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- TAHAP 2: FORMULIR PENDAFTARAN (TERBUKA SETELAH BUKTI TERUNGGAH) -->
+          <!-- =============================================================== -->
+          <div id="ppdb-stage-2" class="space-y-8" hidden>
+            <!-- Status Bukti Pembayaran Terverifikasi -->
+            <div id="ppdb-proof-verified-bar" class="p-4 rounded-md bg-sage-50 border border-sage-300 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <span class="w-9 h-9 rounded-full bg-sage-600 text-white flex items-center justify-center shrink-0">
+                  <i data-lucide="check-circle-2" class="w-5 h-5" aria-hidden="true"></i>
+                </span>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-sage-800">Bukti Pembayaran Transfer Terunggah</p>
+                  <p class="text-xs text-sage-800 truncate">
+                    File: <strong id="ppdb-verified-file-name">-</strong> &middot; Saluran: <span id="ppdb-verified-channel">Transfer Bank BSI</span>
+                  </p>
+                </div>
+              </div>
+              <button type="button" id="ppdb-back-stage1-btn" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50 shrink-0">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                <span>Ubah Bukti Pembayaran</span>
+              </button>
+            </div>
+
+            <!-- Draft Autosave Bar -->
+            <div class="p-4 rounded-md bg-cream border border-sage-200 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 text-sm text-ink">
+                <i data-lucide="save" class="w-4 h-4 text-sage-700 shrink-0" aria-hidden="true"></i>
+                <span id="ppdb-draft-status">Pengisian tersimpan otomatis sebagai draft di browser ini.</span>
+              </div>
+              <button type="button" id="ppdb-clear-draft" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                <span>Hapus Draft</span>
+              </button>
+            </div>
+
           <!-- KARTU PENDAFTARAN (Persis Bagian Atas Formulir Resmi) -->
           <div class="form-doc-section space-y-5">
             <div class="kartu-pendaftaran-box space-y-5">
@@ -1232,445 +1333,18 @@
             </div>
           </div>
 
-          <!-- B. KEADAAN ANAK DALAM KELUARGA -->
+          <!-- B. UNGGAH BERKAS PERSYARATAN -->
           <div class="form-doc-section space-y-6">
             <h3 class="form-doc-heading">
-              <span>B. KEADAAN ANAK DALAM KELUARGA</span>
-            </h3>
-            <p class="text-sm text-muted">Keadaan pada waktu anak masuk Taman Kanak-Kanak (kebiasaan rumah, pola makan, hubungan keluarga, kemandirian toilet, dan pola tidur).</p>
-
-            <!-- Lingkungan Rumah & Pergaulan -->
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                1. Lingkungan Rumah &amp; Pergaulan Anak
-              </legend>
-
-              <div>
-                <span class="form-label">Keadaan tempat tinggal saat anak masuk TK</span>
-                <div class="mt-1.5 flex flex-wrap gap-2.5">
-                  <label class="choice-pill"><input type="radio" name="status_rumah" value="Rumah keluarga sendiri" checked><span>Rumah keluarga sendiri</span></label>
-                  <label class="choice-pill"><input type="radio" name="status_rumah" value="Bersama dengan keluarga lain"><span>Bersama dengan keluarga lain</span></label>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label for="penghuni-total" class="form-label">Jumlah Penghuni Rumah</label>
-                  <input id="penghuni-total" name="penghuni_total" type="number" min="1" max="30" class="form-input" placeholder="Contoh: 4">
-                </div>
-                <div>
-                  <label for="penghuni-dewasa" class="form-label">Orang Dewasa (orang)</label>
-                  <input id="penghuni-dewasa" name="penghuni_dewasa" type="number" min="0" max="20" class="form-input" placeholder="Contoh: 2">
-                </div>
-                <div>
-                  <label for="penghuni-anak" class="form-label">Anak-anak (orang)</label>
-                  <input id="penghuni-anak" name="penghuni_anak" type="number" min="0" max="20" class="form-input" placeholder="Contoh: 2">
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div>
-                  <span class="form-label">Tempat bermain di luar keluarga</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="tempat_bermain" value="Ada" checked><span>Ada</span></label>
-                    <label class="choice-pill"><input type="radio" name="tempat_bermain" value="Tidak"><span>Tidak</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Pergaulan dengan teman sebaya</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="pergaulan_sebaya" value="Banyak"><span>Banyak</span></label>
-                    <label class="choice-pill"><input type="radio" name="pergaulan_sebaya" value="Cukup" checked><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="pergaulan_sebaya" value="Kurang"><span>Kurang</span></label>
-                    <label class="choice-pill"><input type="radio" name="pergaulan_sebaya" value="Sama sekali tidak"><span>Sama sekali tidak</span></label>
-                  </div>
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- Nafsu Makan & Hubungan Keluarga -->
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                2. Nafsu Makan, Hubungan Keluarga &amp; Kemandirian Toilet
-              </legend>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <span class="form-label">Nafsu makan waktu makan pagi</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="makan_pagi" value="Baik" checked><span>Baik</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_pagi" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_pagi" value="Kurang"><span>Kurang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Nafsu makan waktu makan siang</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="makan_siang" value="Baik" checked><span>Baik</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_siang" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_siang" value="Kurang"><span>Kurang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Nafsu makan waktu makan sore</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="makan_sore" value="Baik" checked><span>Baik</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_sore" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_sore" value="Kurang"><span>Kurang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Makan di antara waktu-waktu makan</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="makan_sela" value="Banyak"><span>Banyak</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_sela" value="Sedikit" checked><span>Sedikit</span></label>
-                    <label class="choice-pill"><input type="radio" name="makan_sela" value="Tidak makan apa-apa"><span>Tidak makan apa-apa</span></label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                <div>
-                  <span class="form-label">Hubungan anak dengan ayahnya</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="hubungan_ayah" value="Erat sekali" checked><span>Erat sekali</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_ayah" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_ayah" value="Kurang"><span>Kurang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Hubungan anak dengan ibunya</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="hubungan_ibu" value="Erat sekali" checked><span>Erat sekali</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_ibu" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_ibu" value="Kurang"><span>Kurang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Hubungan anak dengan saudaranya</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="hubungan_saudara" value="Erat sekali" checked><span>Erat sekali</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_saudara" value="Cukup"><span>Cukup</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_saudara" value="Kurang"><span>Kurang</span></label>
-                    <label class="choice-pill"><input type="radio" name="hubungan_saudara" value="Anak tunggal"><span>Anak tunggal</span></label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                <div>
-                  <span class="form-label">Kebersihan waktu buang air kecil (BAK)</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="bak_mandiri" value="Masih harus ditolong"><span>Masih harus ditolong</span></label>
-                    <label class="choice-pill"><input type="radio" name="bak_mandiri" value="Tidak (sudah mandiri)" checked><span>Tidak (sudah mandiri)</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Kebersihan waktu buang air besar (BAB)</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="bab_mandiri" value="Masih harus ditolong"><span>Masih harus ditolong</span></label>
-                    <label class="choice-pill"><input type="radio" name="bab_mandiri" value="Tidak (sudah mandiri)" checked><span>Tidak (sudah mandiri)</span></label>
-                  </div>
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- Keadaan Mengenai Tidur -->
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                3. Keadaan Mengenai Tidur Anak
-              </legend>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label for="tidur-malam-jam" class="form-label">Tidur Malam Pukul</label>
-                  <input id="tidur-malam-jam" name="tidur_malam_jam" type="time" class="form-input" value="20:30">
-                </div>
-                <div>
-                  <label for="bangun-pagi-jam" class="form-label">Bangun Pagi Pukul</label>
-                  <input id="bangun-pagi-jam" name="bangun_pagi_jam" type="time" class="form-input" value="05:30">
-                </div>
-                <div>
-                  <label for="tidur-siang-mulai" class="form-label">Tidur Siang Pukul</label>
-                  <input id="tidur-siang-mulai" name="tidur_siang_mulai" type="time" class="form-input" value="13:00">
-                </div>
-                <div>
-                  <label for="tidur-siang-selesai" class="form-label">Sampai Pukul</label>
-                  <input id="tidur-siang-selesai" name="tidur_siang_selesai" type="time" class="form-input" value="14:30">
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <span class="form-label">Kualitas tidur malam</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="kualitas_tidur_malam" value="Nyenyak sekali" checked><span>Nyenyak sekali</span></label>
-                    <label class="choice-pill"><input type="radio" name="kualitas_tidur_malam" value="Cukup nyenyak"><span>Cukup nyenyak</span></label>
-                    <label class="choice-pill"><input type="radio" name="kualitas_tidur_malam" value="Sering terbangun"><span>Sering terbangun</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Kebiasaan tidur siang</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="frekuensi_tidur_siang" value="Setiap hari"><span>Setiap hari</span></label>
-                    <label class="choice-pill"><input type="radio" name="frekuensi_tidur_siang" value="Kadang-kadang" checked><span>Kadang-kadang</span></label>
-                    <label class="choice-pill"><input type="radio" name="frekuensi_tidur_siang" value="Tidak tidur siang"><span>Tidak tidur siang</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Masih kencing pada waktu tidur</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="kencing_tidur" value="Sering"><span>Sering</span></label>
-                    <label class="choice-pill"><input type="radio" name="kencing_tidur" value="Jarang"><span>Jarang</span></label>
-                    <label class="choice-pill"><input type="radio" name="kencing_tidur" value="Tidak" checked><span>Tidak</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <span class="form-label">Pada waktu tidur, keadaan mulut</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="mulut_tidur" value="Terbuka"><span>Terbuka</span></label>
-                    <label class="choice-pill"><input type="radio" name="mulut_tidur" value="Tidak" checked><span>Tidak</span></label>
-                    <label class="choice-pill"><input type="radio" name="mulut_tidur" value="Sering mengigau"><span>Sering mengigau</span></label>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label for="catatan-tidur" class="form-label">Hal-hal lain pada waktu tidur (opsional)</label>
-                <input id="catatan-tidur" name="catatan_tidur" type="text" class="form-input" placeholder="Misal: terbiasa memeluk guling, lampu diredupkan, atau tidak ada catatan khusus">
-              </div>
-            </fieldset>
-          </div>
-
-          <!-- C. KEADAAN JASMANI DAN KESEHATAN ANAK -->
-          <div class="form-doc-section space-y-6">
-            <h3 class="form-doc-heading">
-              <span>C. KEADAAN JASMANI DAN KESEHATAN ANAK</span>
-            </h3>
-            <p class="text-sm text-muted">Riwayat kesehatan jasmani sejak dalam kandungan hingga sebelum anak masuk Taman Kanak-Kanak.</p>
-
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                1. Riwayat Awal &amp; Tumbuh Kembang Anak
-              </legend>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div class="space-y-2">
-                  <span class="form-label">Keadaan anak pada waktu dalam kandungan</span>
-                  <div class="flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="kondisi_kandungan" value="Normal" checked><span>Normal</span></label>
-                    <label class="choice-pill"><input type="radio" name="kondisi_kandungan" value="Ada gangguan"><span>Ada gangguan</span></label>
-                  </div>
-                  <input id="ket-kandungan" name="ket_kandungan" type="text" class="form-input" placeholder="Jika ada gangguan, tuliskan singkat">
-                </div>
-
-                <div class="space-y-2">
-                  <span class="form-label">Perkembangan anak dalam usia 12 bulan pertama</span>
-                  <div class="flex flex-wrap gap-2.5">
-                    <label class="choice-pill"><input type="radio" name="perkembangan_12bln" value="Normal" checked><span>Normal</span></label>
-                    <label class="choice-pill"><input type="radio" name="perkembangan_12bln" value="Ada gangguan"><span>Ada gangguan</span></label>
-                  </div>
-                  <input id="ket-perkembangan" name="ket_perkembangan" type="text" class="form-input" placeholder="Jika ada gangguan, tuliskan singkat">
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <div>
-                  <span class="form-label">Anak disusui oleh</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="disusui_oleh" value="Ibunya" checked><span>Ibunya</span></label>
-                    <label class="choice-pill"><input type="radio" name="disusui_oleh" value="Wanita lain"><span>Wanita lain</span></label>
-                    <label class="choice-pill"><input type="radio" name="disusui_oleh" value="Tidak ASI"><span>Tidak ASI</span></label>
-                  </div>
-                </div>
-
-                <div>
-                  <label for="lama-asi" class="form-label">Selama berapa bulan</label>
-                  <input id="lama-asi" name="lama_asi" type="number" min="0" max="48" class="form-input" placeholder="Contoh: 24">
-                </div>
-
-                <div>
-                  <span class="form-label">Susu yang diberikan</span>
-                  <div class="mt-1.5 flex flex-wrap gap-2">
-                    <label class="choice-pill"><input type="radio" name="jenis_susu" value="ASI saja" checked><span>ASI saja</span></label>
-                    <label class="choice-pill"><input type="radio" name="jenis_susu" value="Susu sapi segar"><span>Susu sapi segar</span></label>
-                    <label class="choice-pill"><input type="radio" name="jenis_susu" value="Susu dari kaleng / formula"><span>Dari kaleng / formula</span></label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div>
-                  <label for="makanan-tambahan" class="form-label">Makanan tambahan yang diberikan setelah 6 bulan</label>
-                  <input id="makanan-tambahan" name="makanan_tambahan" type="text" class="form-input" placeholder="Contoh: Bubur saring, nasi tim, buah &amp; sayur">
-                </div>
-
-                <div>
-                  <label for="kelainan-tubuh" class="form-label">Cacat / kelainan pada tubuh</label>
-                  <input id="kelainan-tubuh" name="kelainan_tubuh" type="text" class="form-input" placeholder="Isi 'Tidak ada' atau sebutkan kondisi khusus">
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div>
-                  <label for="bakat-anak" class="form-label">Bakat yang dimiliki anak</label>
-                  <input id="bakat-anak" name="bakat_anak" type="text" class="form-input" placeholder="Contoh: Mewarnai, menyanyi, menghafal, olahraga">
-                </div>
-
-                <div>
-                  <label for="penyakit-keras" class="form-label">Penyakit keras yang pernah diderita</label>
-                  <input id="penyakit-keras" name="penyakit_keras" type="text" class="form-input" placeholder="Isi 'Tidak ada' atau tuliskan riwayatnya">
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- Riwayat Penyakit Dinamis -->
-            <fieldset class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-sage-100">
-                <legend class="font-display font-bold text-base text-ink">2. Tabel Riwayat Penyakit (Jika Pernah Sakit)</legend>
-                <button type="button" id="add-disease-row" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-sage-50 border border-sage-200 text-xs font-semibold text-sage-800 hover:bg-sage-100">
-                  <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
-                  <span>Tambah Baris</span>
-                </button>
-              </div>
-
-              <div id="riwayat-penyakit-list" class="space-y-3">
-                <div class="disease-row grid grid-cols-1 md:grid-cols-12 gap-3 p-3.5 rounded-sm bg-cream border border-sage-100 items-end">
-                  <div class="md:col-span-5">
-                    <label class="form-label text-xs">Jenis Penyakit</label>
-                    <input type="text" name="penyakit_jenis[]" class="form-input" placeholder="Misal: Demam berdarah / Alergi dingin">
-                  </div>
-                  <div class="md:col-span-3">
-                    <label class="form-label text-xs">Waktu Menderita</label>
-                    <input type="text" name="penyakit_waktu[]" class="form-input" placeholder="Misal: Usia 3 th / 2024">
-                  </div>
-                  <div class="md:col-span-3">
-                    <label class="form-label text-xs">Lamanya Menderita</label>
-                    <input type="text" name="penyakit_lama[]" class="form-input" placeholder="Misal: 5 hari">
-                  </div>
-                  <div class="md:col-span-1 flex justify-end">
-                    <button type="button" data-remove-disease class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-sm border border-sage-200 bg-white text-muted hover:text-red-700 hover:bg-red-50" aria-label="Hapus baris riwayat penyakit">
-                      <i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- Imunisasi -->
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                3. Suntikan / Imunisasi yang Pernah Didapat
-              </legend>
-
-              <div class="flex flex-wrap gap-2.5">
-                <label class="choice-pill"><input type="checkbox" name="imunisasi" value="BCG"><span>BCG</span></label>
-                <label class="choice-pill"><input type="checkbox" name="imunisasi" value="Polio"><span>Polio</span></label>
-                <label class="choice-pill"><input type="checkbox" name="imunisasi" value="DPT-HB-Hib"><span>DPT-HB-Hib</span></label>
-                <label class="choice-pill"><input type="checkbox" name="imunisasi" value="Campak / MR"><span>Campak / MR</span></label>
-                <label class="choice-pill"><input type="checkbox" name="imunisasi" value="Hepatitis B"><span>Hepatitis B</span></label>
-              </div>
-
-              <div>
-                <label for="imunisasi-lainnya" class="form-label">Imunisasi / Vaksin Lainnya (Opsional)</label>
-                <input id="imunisasi-lainnya" name="imunisasi_lainnya" type="text" class="form-input" placeholder="Tuliskan imunisasi tambahan jika ada (misal: PCV, Rotavirus, Influenza)">
-              </div>
-            </fieldset>
-          </div>
-
-          <!-- D. SALURAN PEMBAYARAN & UNGGAH BERKAS PERSYARATAN -->
-          <div class="form-doc-section space-y-6">
-            <h3 class="form-doc-heading">
-              <span>D. PILIHAN PEMBAYARAN &amp; UNGGAH BERKAS PERSYARATAN</span>
+              <span>B. UNGGAH BERKAS PERSYARATAN</span>
             </h3>
 
-            <fieldset class="space-y-5">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                1. Skema &amp; Saluran Pembayaran
-              </legend>
-
-              <div>
-                <span class="form-label">Skema Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
-                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Transfer Lunas" class="mt-1 accent-sage-600 w-4 h-4 shrink-0" checked>
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Lunas di Awal</span>
-                      <span class="block text-xs text-muted mt-0.5">Pelunasan administrasi awal saat daftar ulang</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Transfer Bertahap / Cicilan" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Bertahap / Cicilan</span>
-                      <span class="block text-xs text-muted mt-0.5">Konfirmasi jadwal pelunasan dengan bendahara</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Bayar Langsung di TU Sekolah" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Tunai di TU Sekolah</span>
-                      <span class="block text-xs text-muted mt-0.5">Pembayaran langsung saat verifikasi berkas</span>
-                    </div>
-                  </label>
-                </div>
-                <p id="err-rencana-bayar" class="form-error" hidden></p>
-              </div>
-
-              <div>
-                <span class="form-label">2. Pilih Saluran Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
-                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Transfer Bank BSI" class="accent-sage-600 w-4 h-4 shrink-0" checked>
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Transfer Bank BSI</span>
-                      <span class="block text-xs text-muted">7297224586 a.n. Putri Mardika Margayanti</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Transfer Bank BRI" class="accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Transfer Bank BRI</span>
-                      <span class="block text-xs text-muted">006701006532536 a.n. Putri Mardika Margayanti</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Tunai di Loket TU Sekolah" class="accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Cash Admin BA 'Aisyiyah Pacitan</span>
-                      <span class="block text-xs text-muted">Bayar tunai langsung di loket TU</span>
-                    </div>
-                  </label>
-                </div>
-                <p id="err-saluran-bayar" class="form-error" hidden></p>
-
-                <div id="payment-channel-detail" class="mt-3 p-3.5 rounded-sm bg-sage-50 border border-sage-200 text-xs sm:text-sm text-sage-800">
-                  <strong>Instruksi:</strong> Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti transfer pada kolom di bawah atau di bagian Pembayaran (atau kirim via WhatsApp).
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- Upload Berkas -->
             <fieldset class="space-y-4">
               <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                2. Unggah Berkas Persyaratan
+                Dokumen Administrasi Calon Siswa
               </legend>
               <p class="text-sm text-muted">
-                Pilih salinan berkas berformat PDF, JPG, atau PNG (maksimal 2 MB per file). File fisik juga dibawa saat verifikasi di sekolah.
+                Pilih salinan berkas berformat PDF, JPG, atau PNG (maksimal 2 MB per file). Berkas fisik juga dibawa saat daftar ulang di sekolah.
               </p>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1698,90 +1372,14 @@
                   <p id="err-doc-kk" class="form-error" hidden></p>
                 </div>
               </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div>
-                  <div class="file-dropzone" data-dropzone>
-                    <label for="doc-foto" class="form-label mb-0 flex items-center gap-2">
-                      <i data-lucide="image" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
-                      <span>Pas Foto Anak 3&times;4 (Opsional)</span>
-                    </label>
-                    <input id="doc-foto" name="doc_foto" type="file" accept=".jpg,.jpeg,.png,.pdf" data-file-input data-error-target="err-doc-foto" aria-describedby="err-doc-foto" class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-white file:border file:border-sage-200 file:text-ink hover:file:bg-sage-50 cursor-pointer">
-                    <div data-file-preview hidden></div>
-                  </div>
-                  <p id="err-doc-foto" class="form-error" hidden></p>
-                </div>
-
-                <div>
-                  <div id="dropzone-bukti-bayar" class="file-dropzone" data-dropzone>
-                    <label for="doc-bukti-bayar" class="form-label mb-0 flex items-center gap-2">
-                      <i data-lucide="image-plus" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
-                      <span>Bukti Pembayaran Transfer (Opsional)</span>
-                    </label>
-                    <input id="doc-bukti-bayar" name="bukti_bayar" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-describedby="err-doc-bukti-bayar" class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-white file:border file:border-sage-200 file:text-ink hover:file:bg-sage-50 cursor-pointer">
-                    <p class="text-xs text-muted">Format JPG, PNG, atau WebP (maks. 2 MB). Bisa diunggah nanti di bagian <a href="#biaya-pembayaran" class="font-semibold text-sage-700 underline underline-offset-2">Pembayaran</a>.</p>
-                    <div id="preview-bukti-bayar" hidden></div>
-                  </div>
-                  <p id="err-doc-bukti-bayar" class="form-error" hidden></p>
-                </div>
-              </div>
-            </fieldset>
-          </div>
-
-          <!-- E. SURAT PERNYATAAN ORANG TUA / WALI & PENGIRIMAN -->
-          <div class="form-doc-section space-y-6">
-            <h3 class="form-doc-heading">
-              <span>E. SURAT PERNYATAAN ORANG TUA / WALI</span>
-            </h3>
-            <p class="text-sm text-muted">Data pada Surat Pernyataan terisi otomatis dari isian Identitas Anak dan Orang Tua / Wali di atas. Periksa kembali sebelum mencetak atau mengirim pendaftaran.</p>
-
-            <fieldset class="space-y-4">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                Pihak yang Menandatangani Surat Pernyataan
-              </legend>
-
-              <div class="flex flex-wrap gap-2.5">
-                <label class="choice-pill"><input type="radio" name="penandatangan_pernyataan" value="Ayah" checked><span>Ayah (sesuai data A.1)</span></label>
-                <label class="choice-pill"><input type="radio" name="penandatangan_pernyataan" value="Ibu"><span>Ibu (sesuai data A.2)</span></label>
-                <label class="choice-pill"><input type="radio" name="penandatangan_pernyataan" value="Wali Lainnya"><span>Wali Lainnya (isi manual)</span></label>
-              </div>
-
-              <div id="wali-custom-fields" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-md bg-cream border border-sage-200" hidden>
-                <div>
-                  <label for="wali-nama" class="form-label">Nama Wali Penanda Tangan <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input id="wali-nama" name="wali_nama" type="text" class="form-input" placeholder="Nama lengkap wali" aria-describedby="err-wali-nama">
-                  <p id="err-wali-nama" class="form-error" hidden></p>
-                </div>
-                <div>
-                  <label for="wali-hubungan" class="form-label">Hubungan dengan Calon Peserta Didik <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input id="wali-hubungan" name="wali_hubungan" type="text" class="form-input" placeholder="Contoh: Kakek / Nenek / Paman / Bibi" aria-describedby="err-wali-hubungan">
-                  <p id="err-wali-hubungan" class="form-error" hidden></p>
-                </div>
-                <div>
-                  <label for="wali-pekerjaan" class="form-label">Pekerjaan Wali <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input id="wali-pekerjaan" name="wali_pekerjaan" type="text" class="form-input" placeholder="Pekerjaan wali" aria-describedby="err-wali-pekerjaan">
-                  <p id="err-wali-pekerjaan" class="form-error" hidden></p>
-                </div>
-                <div>
-                  <label for="wali-telp" class="form-label">Nomor Telepon / HP Wali <span class="text-red-700" aria-hidden="true">*</span></label>
-                  <input id="wali-telp" name="wali_telp" type="tel" class="form-input" placeholder="08xxxxxxxxxx" aria-describedby="err-wali-telp">
-                  <p id="err-wali-telp" class="form-error" hidden></p>
-                </div>
-              </div>
             </fieldset>
 
-            <!-- Live Preview Surat Pernyataan -->
-            <div class="rounded-md border border-sage-200 bg-cream p-5 sm:p-6 space-y-4">
-              <h4 class="font-display font-bold text-base text-ink">Pratinjau Surat Pernyataan Orang Tua / Wali</h4>
-              <div id="pernyataan-preview" class="text-sm text-ink space-y-3"></div>
-            </div>
-
-            <!-- Consent -->
-            <div>
+            <!-- Persetujuan Kebenaran Data -->
+            <div class="pt-4 border-t border-sage-100">
               <label class="flex items-start gap-3 cursor-pointer">
                 <input id="persetujuan" name="persetujuan" type="checkbox" data-error-target="err-persetujuan" aria-describedby="err-persetujuan" class="mt-1 w-4 h-4 accent-sage-600 rounded shrink-0">
                 <span class="text-sm text-ink">
-                  Saya menyatakan bahwa seluruh data yang diisi pada Formulir Pendaftaran dan Surat Pernyataan di atas adalah benar, serta bersedia menaati ketentuan Bustanul Athfal 'Aisyiyah Pacitan.
+                  Saya menyatakan bahwa seluruh data dan berkas yang diisi pada Formulir Pendaftaran di atas adalah benar, serta bersedia menaati ketentuan Bustanul Athfal 'Aisyiyah Pacitan.
                 </span>
               </label>
               <p id="err-persetujuan" class="form-error" hidden></p>
@@ -1792,9 +1390,10 @@
           <div class="pt-5 border-t border-sage-100 flex flex-wrap items-center justify-between gap-3">
             <button type="submit" id="ppdb-submit-btn" class="btn btn-accent">
               <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
-              <span>Kirim &amp; Buat Formulir Pendaftaran</span>
+              <span>Kirim Pendaftaran</span>
             </button>
             <button type="reset" id="ppdb-reset-btn" class="btn btn-secondary">Reset Formulir</button>
+          </div>
           </div>
         </form>
       </div>
@@ -1841,7 +1440,7 @@
               </button>
             </h3>
             <div id="faq-panel-4" class="px-6 pb-5 text-sm text-muted border-t border-sage-100 pt-3.5" hidden>
-              Setelah transfer ke rekening resmi BSI atau BRI a.n. Putri Mardika Margayanti, Bapak/Ibu dapat langsung melampirkan foto bukti transfer saat mengisi formulir pendaftaran, atau mengunggahnya kapan saja melalui bagian Upload Bukti Pembayaran di halaman ini menggunakan kode pendaftaran dan nomor telepon terdaftar.
+              Setelah transfer ke rekening resmi BSI (7297224586) atau BRI (006701006532536) a.n. Putri Mardika Margayanti, unggah foto bukti transfer pada Tahap 1 di bagian Formulir Pendaftaran. Setelah bukti pembayaran terunggah dan terverifikasi, lembar formulir pendaftaran Tahap 2 akan terbuka otomatis.
             </div>
           </div>
 
@@ -1908,7 +1507,7 @@
       <dl id="ppdb-modal-summary" class="mt-4 divide-y divide-sage-100"></dl>
 
       <p class="mt-4 p-3 rounded-sm bg-sun/35 border border-sun text-xs text-ink leading-relaxed">
-        <strong>Langkah Selanjutnya:</strong> Simpan kode pendaftaran Anda (untuk unggah bukti transfer susulan jika belum transfer) serta cetak dokumen PDF Formulir Resmi &amp; Surat Pernyataan di bawah ini. Wawancara calon siswa akan dilaksanakan pada saat pembagian rapor dengan pendampingan para guru TK.
+        <strong>Langkah Selanjutnya:</strong> Data pendaftaran dan bukti pembayaran transfer Anda telah tersimpan di sistem sekolah. Simpan kode pendaftaran Anda dan cetak dokumen PDF Formulir Pendaftaran di bawah ini. Wawancara calon siswa akan dilaksanakan pada saat pembagian rapor dengan pendampingan para guru TK.
       </p>
 
       <div class="mt-6 flex flex-wrap items-center justify-end gap-2.5">

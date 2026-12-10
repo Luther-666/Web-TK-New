@@ -1,7 +1,9 @@
 (function () {
   'use strict';
 
-  var ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
+  var ALLOWED_DOC_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
+  var ALLOWED_PROOF_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+  var ALLOWED_PROOF_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
   var MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
 
   function toast(message, type) {
@@ -10,7 +12,47 @@
     }
   }
 
-  // 1. Copy-to-clipboard handler (honest check for placeholder bank numbers)
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function setFieldError(field, errorEl, message, dropzone) {
+    if (field) {
+      if (message) {
+        field.setAttribute('aria-invalid', 'true');
+        field.classList.add('is-error');
+      } else {
+        field.removeAttribute('aria-invalid');
+        field.classList.remove('is-error');
+      }
+    }
+    if (dropzone) {
+      dropzone.classList.toggle('is-error', Boolean(message));
+    }
+    if (errorEl) {
+      errorEl.textContent = message || '';
+      errorEl.hidden = !message;
+    }
+  }
+
+  function refreshIcons(node) {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons(node ? { nodes: [node] } : undefined);
+    }
+  }
+
+  // 1. Copy-to-clipboard handler
   document.querySelectorAll('[data-copy-text]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var text = btn.getAttribute('data-copy-text') || '';
@@ -109,11 +151,11 @@
   var channelDetailBox = document.getElementById('payment-channel-detail');
   var CHANNEL_INSTRUCTIONS = {
     'Transfer Bank BSI':
-      "Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti transfer pada kolom di bawah atau di bagian Pembayaran (atau kirim via WhatsApp).",
+      "Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.",
     'Transfer Bank BRI':
-      "Transfer ke Bank Rakyat Indonesia (BRI) No. Rek. <code>006701006532536</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti transfer pada kolom di bawah atau di bagian Pembayaran (atau kirim via WhatsApp).",
+      "Transfer ke Bank Rakyat Indonesia (BRI) No. Rek. <code>006701006532536</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.",
     'Tunai di Loket TU Sekolah':
-      "Lakukan pembayaran tunai (cash) langsung melalui admin / Tata Usaha BA 'Aisyiyah Pacitan pada jam kerja Senin - Sabtu dan simpan kuitansi resmi dari bendahara.",
+      "Lakukan pembayaran tunai (cash) langsung di loket Tata Usaha BA 'Aisyiyah Pacitan pada jam kerja Senin - Sabtu, lalu unggah foto kuitansi resmi dari bendahara di bawah ini untuk membuka formulir pendaftaran.",
   };
 
   document.querySelectorAll('input[name="saluran_bayar"]').forEach(function (radio) {
@@ -121,6 +163,10 @@
       if (channelDetailBox && radio.checked) {
         var instr = CHANNEL_INSTRUCTIONS[radio.value] || '';
         channelDetailBox.innerHTML = '<strong>Instruksi:</strong> ' + instr;
+      }
+      var verifiedChannelEl = document.getElementById('ppdb-verified-channel');
+      if (verifiedChannelEl && radio.checked) {
+        verifiedChannelEl.textContent = radio.value;
       }
     });
   });
@@ -174,15 +220,7 @@
 
     function setContactErr(field, errId, msg) {
       var errEl = errId ? document.getElementById(errId) : null;
-      if (field) {
-        field.classList.toggle('is-error', Boolean(msg));
-        if (msg) field.setAttribute('aria-invalid', 'true');
-        else field.removeAttribute('aria-invalid');
-      }
-      if (errEl) {
-        errEl.textContent = msg || '';
-        errEl.hidden = !msg;
-      }
+      setFieldError(field, errEl, msg, null);
     }
 
     [
@@ -201,16 +239,19 @@
       if (contactSubmitting) return;
 
       var firstErr = null;
-
       var nameErr = !cName || cName.value.trim().length < 2 ? 'Masukkan nama lengkap Anda.' : '';
       setContactErr(cName, 'err-kontak-nama', nameErr);
       if (nameErr && !firstErr) firstErr = cName;
 
-      var targetErr = !cTarget || cTarget.value.trim().length < 5 ? 'Masukkan nomor WhatsApp atau email yang dapat dihubungi.' : '';
+      var targetErr =
+        !cTarget || cTarget.value.trim().length < 5
+          ? 'Masukkan nomor WhatsApp atau email yang dapat dihubungi.'
+          : '';
       setContactErr(cTarget, 'err-kontak-tujuan', targetErr);
       if (targetErr && !firstErr) firstErr = cTarget;
 
-      var msgErr = !cMsg || cMsg.value.trim().length < 10 ? 'Tuliskan pesan minimal 10 karakter.' : '';
+      var msgErr =
+        !cMsg || cMsg.value.trim().length < 10 ? 'Tuliskan pesan minimal 10 karakter.' : '';
       setContactErr(cMsg, 'err-kontak-pesan', msgErr);
       if (msgErr && !firstErr) firstErr = cMsg;
 
@@ -281,7 +322,6 @@
         toast((res && res.message) || 'Pesan Anda berhasil dikirim dan tersimpan.', 'success');
       } catch (err) {
         if (cSuccess) cSuccess.hidden = true;
-
         var firstServerErrField = null;
         if (err && Array.isArray(err.errors)) {
           var contactFieldMap = {
@@ -293,15 +333,11 @@
             var target = item && contactFieldMap[item.field];
             if (target) {
               setContactErr(target[0], target[1], item.message);
-              if (!firstServerErrField && target[0]) {
-                firstServerErrField = target[0];
-              }
+              if (!firstServerErrField && target[0]) firstServerErrField = target[0];
             }
           });
         }
-        if (firstServerErrField) {
-          firstServerErrField.focus();
-        }
+        if (firstServerErrField) firstServerErrField.focus();
         toast((err && err.message) || 'Gagal mengirim pesan. Silakan coba lagi.', 'warning');
       } finally {
         contactSubmitting = false;
@@ -313,45 +349,111 @@
     });
   }
 
-  // 2c. Reusable Image Proof Picker & Standalone Payment Proof Uploader
-  var ALLOWED_PROOF_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
-  var ALLOWED_PROOF_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
-  var PROOF_PHONE_REGEX = /^(0|\+?62)[0-9]{7,14}$/;
-  var REG_CODE_REGEX = /^ABA-\d{4}-\d{4,}$/i;
+  // 3. PPDB 2-Stage Payment Gate + Official Registration Form
+  var form = document.getElementById('ppdb-form');
+  if (!form) return;
 
-  function setProofFieldError(field, errorEl, message, dropzone) {
-    if (field) {
-      if (message) {
-        field.setAttribute('aria-invalid', 'true');
-        field.classList.add('is-error');
-      } else {
-        field.removeAttribute('aria-invalid');
-        field.classList.remove('is-error');
-      }
-    }
-    if (dropzone) {
-      dropzone.classList.toggle('is-error', Boolean(message));
-    }
-    if (errorEl) {
-      errorEl.textContent = message || '';
-      errorEl.hidden = !message;
+  var DRAFT_STORAGE_KEY = 'aba_ppdb_draft_v2';
+  var REF_DATE_STR = '2026-07-01T00:00:00';
+  var DOC_INPUT_SLOTS = {
+    'doc-akta': 'akta',
+    'doc-kk': 'kk',
+  };
+
+  var lastSubmittedPayload = null;
+  var saveTimer = null;
+  var isSubmitting = false;
+  var isUnlocking = false;
+  var paymentGateUnlocked = false;
+  var uploadedDocCache = {
+    akta: null,
+    kk: null,
+  };
+
+  // Stage 1 / Stepper Elements
+  var stage1El = document.getElementById('ppdb-stage-1');
+  var stage2El = document.getElementById('ppdb-stage-2');
+  var unlockBtn = document.getElementById('ppdb-unlock-btn');
+  var gateHintEl = document.getElementById('ppdb-gate-hint');
+  var backStage1Btn = document.getElementById('ppdb-back-stage1-btn');
+  var stepPill1 = document.getElementById('ppdb-step-pill-1');
+  var stepPill2 = document.getElementById('ppdb-step-pill-2');
+  var step1Status = document.getElementById('ppdb-step1-status');
+  var step2Num = document.getElementById('ppdb-step2-num');
+  var step2Status = document.getElementById('ppdb-step2-status');
+  var verifiedFileNameEl = document.getElementById('ppdb-verified-file-name');
+  var verifiedChannelEl = document.getElementById('ppdb-verified-channel');
+
+  // Stage 2 Elements
+  var submitBtn = document.getElementById('ppdb-submit-btn');
+  var draftStatusEl = document.getElementById('ppdb-draft-status');
+  var clearDraftBtn = document.getElementById('ppdb-clear-draft');
+  var birthInput = document.getElementById('tanggal-lahir');
+  var ageHint = document.getElementById('usia-hint');
+  var printSheetEl = document.getElementById('ppdb-print-sheet');
+  var kartuNamaMuridEl = document.getElementById('kartu-nama-murid');
+  var kartuTempatLahirEl = document.getElementById('kartu-tempat-lahir');
+  var kartuTanggalLahirEl = document.getElementById('kartu-tanggal-lahir');
+  var kartuNamaOrtuEl = document.getElementById('kartu-nama-ortu');
+  var kartuPekerjaanEl = document.getElementById('kartu-pekerjaan');
+  var kartuAlamatEl = document.getElementById('kartu-alamat');
+
+  function val(id) {
+    var el = document.getElementById(id);
+    return el ? el.value.trim() : '';
+  }
+
+  function radioVal(name) {
+    var checked = form.querySelector('input[name="' + name + '"]:checked');
+    return checked ? checked.value : '';
+  }
+
+  function formatDateId(dateStr) {
+    if (!dateStr) return '-';
+    var parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    var months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    var mIdx = parseInt(parts[1], 10) - 1;
+    var day = parseInt(parts[2], 10);
+    if (isNaN(day) || mIdx < 0 || mIdx > 11) return dateStr;
+    return day + ' ' + months[mIdx] + ' ' + parts[0];
+  }
+
+  function getFileSignature(file) {
+    if (!file) return '';
+    return [file.name || '', file.size || 0, file.lastModified || 0, file.type || ''].join('::');
+  }
+
+  function clearDocCacheSlot(slot) {
+    if (slot && Object.prototype.hasOwnProperty.call(uploadedDocCache, slot)) {
+      uploadedDocCache[slot] = null;
     }
   }
 
-  function formatProofBytes(bytes) {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  function clearAllDocCache() {
+    uploadedDocCache.akta = null;
+    uploadedDocCache.kk = null;
+    if (mainProofPicker) {
+      mainProofPicker.clearCache();
+    }
   }
 
+  // Reusable Image Proof Picker (Bukti Pembayaran - WAJIB)
   function createImageProofPicker(options) {
     var input = options.input;
     var dropzone = options.dropzone;
     var previewContainer = options.previewContainer;
     var errorEl = options.errorEl;
-    var required = Boolean(options.required);
+    var onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
     var activeObjectUrl = null;
     var cachedUpload = null;
+
+    function notify(isValid) {
+      if (onStateChange) onStateChange(Boolean(isValid));
+    }
 
     function revokePreview() {
       if (activeObjectUrl) {
@@ -360,7 +462,7 @@
       }
     }
 
-    function clearSelection() {
+    function clearSelection(showRequiredMsg) {
       revokePreview();
       cachedUpload = null;
       if (input) input.value = '';
@@ -369,11 +471,16 @@
         previewContainer.innerHTML = '';
         previewContainer.hidden = true;
       }
-      setProofFieldError(input, errorEl, '', dropzone);
+      setFieldError(
+        input,
+        errorEl,
+        showRequiredMsg ? 'Bukti pembayaran transfer wajib diunggah sebelum melanjutkan.' : '',
+        dropzone
+      );
+      notify(false);
     }
 
-    function validate(forceRequired) {
-      var isReq = forceRequired !== undefined ? Boolean(forceRequired) : required;
+    function validate(showRequiredError) {
       var files = input && input.files;
       if (!files || files.length === 0) {
         revokePreview();
@@ -383,12 +490,14 @@
           previewContainer.innerHTML = '';
           previewContainer.hidden = true;
         }
-        if (isReq) {
-          setProofFieldError(input, errorEl, 'Silakan pilih foto bukti pembayaran terlebih dahulu.', dropzone);
-          return false;
-        }
-        setProofFieldError(input, errorEl, '', dropzone);
-        return true;
+        setFieldError(
+          input,
+          errorEl,
+          showRequiredError ? 'Bukti pembayaran transfer wajib diunggah sebelum melanjutkan.' : '',
+          dropzone
+        );
+        notify(false);
+        return false;
       }
 
       var file = files[0];
@@ -399,27 +508,27 @@
       var validMime = !file.type || ALLOWED_PROOF_MIMES.indexOf(file.type.toLowerCase()) !== -1;
 
       if (!validExt || !validMime) {
-        clearSelection();
-        setProofFieldError(input, errorEl, 'Format file harus gambar JPG, PNG, atau WebP.', dropzone);
+        clearSelection(false);
+        setFieldError(input, errorEl, 'Format file harus gambar JPG, PNG, atau WebP.', dropzone);
         return false;
       }
 
       if (file.size <= 0) {
-        clearSelection();
-        setProofFieldError(input, errorEl, 'File gambar tidak boleh kosong.', dropzone);
+        clearSelection(false);
+        setFieldError(input, errorEl, 'File gambar tidak boleh kosong.', dropzone);
         return false;
       }
 
       if (file.size > MAX_FILE_BYTES) {
-        clearSelection();
-        setProofFieldError(input, errorEl, 'Ukuran foto bukti pembayaran maksimal 2 MB.', dropzone);
+        clearSelection(false);
+        setFieldError(input, errorEl, 'Ukuran foto bukti pembayaran maksimal 2 MB.', dropzone);
         return false;
       }
 
-      setProofFieldError(input, errorEl, '', dropzone);
+      setFieldError(input, errorEl, '', dropzone);
       if (dropzone) dropzone.classList.add('has-file');
 
-      var sig = file.name + ':' + file.size + ':' + file.lastModified;
+      var sig = getFileSignature(file);
       if (cachedUpload && cachedUpload.signature !== sig) {
         cachedUpload = null;
       }
@@ -451,7 +560,7 @@
         nameEl.textContent = file.name;
         var sizeEl = document.createElement('p');
         sizeEl.className = 'text-sage-700 font-medium';
-        sizeEl.textContent = formatProofBytes(file.size) + ' - Siap dikirim';
+        sizeEl.textContent = formatBytes(file.size) + ' - Siap diverifikasi';
         meta.appendChild(nameEl);
         meta.appendChild(sizeEl);
 
@@ -460,7 +569,7 @@
         removeBtn.className = 'shrink-0 min-h-[44px] px-3.5 rounded-full border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50';
         removeBtn.textContent = 'Hapus Foto';
         removeBtn.addEventListener('click', function () {
-          clearSelection();
+          clearSelection(false);
           if (input) input.focus();
         });
 
@@ -471,14 +580,17 @@
         previewContainer.appendChild(card);
       }
 
+      notify(true);
       return true;
     }
 
     async function ensureUploaded() {
       var files = input && input.files;
-      if (!files || files.length === 0) return null;
+      if (!files || files.length === 0) {
+        throw { message: 'Bukti pembayaran transfer wajib diunggah sebelum melanjutkan.' };
+      }
       var file = files[0];
-      var sig = file.name + ':' + file.size + ':' + file.lastModified;
+      var sig = getFileSignature(file);
       if (cachedUpload && cachedUpload.signature === sig) {
         return {
           id: cachedUpload.id,
@@ -509,7 +621,9 @@
 
     return {
       validate: validate,
-      clear: clearSelection,
+      clear: function () {
+        clearSelection(false);
+      },
       clearCache: function () {
         cachedUpload = null;
       },
@@ -523,65 +637,117 @@
     };
   }
 
-  var proofRegCodeInput = document.getElementById('proof-reg-code');
-  var proofPhoneInput = document.getElementById('proof-phone');
-  var proofForm = document.getElementById('payment-proof-form');
-
-  if (proofForm) {
-    var proofSubmitBtn = document.getElementById('proof-submit-btn');
-    var proofSuccessBox = document.getElementById('proof-success');
-    var proofSuccessMsg = document.getElementById('proof-success-msg');
-    var isUploadingProof = false;
-
-    var standalonePicker = createImageProofPicker({
-      input: document.getElementById('proof-file-input'),
-      dropzone: document.getElementById('dropzone-proof-standalone'),
-      previewContainer: document.getElementById('preview-proof-standalone'),
-      errorEl: document.getElementById('err-proof-file'),
-      required: true,
-    });
-
-    if (proofRegCodeInput) {
-      proofRegCodeInput.addEventListener('input', function () {
-        setProofFieldError(proofRegCodeInput, document.getElementById('err-proof-reg-code'), '');
-      });
+  function updateGateUI(hasValidFile) {
+    if (unlockBtn) {
+      unlockBtn.disabled = !hasValidFile || isUnlocking;
+      unlockBtn.setAttribute('aria-disabled', String(!hasValidFile || isUnlocking));
     }
-    if (proofPhoneInput) {
-      proofPhoneInput.addEventListener('input', function () {
-        setProofFieldError(proofPhoneInput, document.getElementById('err-proof-phone'), '');
-      });
-    }
-
-    proofForm.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      if (isUploadingProof) return;
-      if (proofSuccessBox) proofSuccessBox.hidden = true;
-
-      var firstErr = null;
-      var regCode = proofRegCodeInput ? proofRegCodeInput.value.trim().toUpperCase() : '';
-      var phone = proofPhoneInput ? proofPhoneInput.value.trim() : '';
-
-      var errCode = !REG_CODE_REGEX.test(regCode)
-        ? 'Masukkan kode pendaftaran yang valid (contoh: ABA-2026-0001).'
-        : '';
-      setProofFieldError(proofRegCodeInput, document.getElementById('err-proof-reg-code'), errCode);
-      if (errCode && !firstErr) firstErr = proofRegCodeInput;
-
-      var cleanPhone = String(phone || '').replace(/[\s\-()]/g, '');
-      var errPhone = !PROOF_PHONE_REGEX.test(cleanPhone)
-        ? 'Masukkan nomor telepon yang digunakan saat mendaftar.'
-        : '';
-      setProofFieldError(proofPhoneInput, document.getElementById('err-proof-phone'), errPhone);
-      if (errPhone && !firstErr) firstErr = proofPhoneInput;
-
-      var fileValid = standalonePicker.validate(true);
-      if (!fileValid && !firstErr) {
-        firstErr = document.getElementById('proof-file-input');
+    if (gateHintEl) {
+      if (hasValidFile) {
+        gateHintEl.innerHTML =
+          '<i data-lucide="check-circle-2" class="w-4 h-4 text-sage-700 shrink-0" aria-hidden="true"></i>' +
+          '<span class="text-sage-800 font-medium">Foto bukti pembayaran siap. Klik tombol di samping untuk membuka formulir pendaftaran.</span>';
+      } else {
+        gateHintEl.innerHTML =
+          '<i data-lucide="lock" class="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true"></i>' +
+          '<span>Unggah foto bukti pembayaran terlebih dahulu untuk membuka formulir pendaftaran.</span>';
       }
+      refreshIcons(gateHintEl);
+    }
+  }
 
-      if (firstErr) {
-        firstErr.focus();
-        toast('Lengkapi kode pendaftaran, nomor telepon, dan foto bukti transfer.', 'warning');
+  function showStage1(reLock) {
+    if (reLock) {
+      paymentGateUnlocked = false;
+    }
+    if (stage1El) stage1El.hidden = false;
+    if (stage2El) stage2El.hidden = true;
+
+    if (stepPill1) {
+      stepPill1.className = 'flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50';
+    }
+    if (step1Status) {
+      step1Status.textContent = paymentGateUnlocked
+        ? 'Terunggah (klik lanjut jika sudah sesuai)'
+        : 'Wajib diunggah sebelum lanjut';
+    }
+    if (stepPill2) {
+      stepPill2.className = 'flex items-center gap-3 p-4 rounded-md border border-sage-200 bg-cream/70 opacity-75';
+    }
+    if (step2Num) {
+      step2Num.className = 'w-9 h-9 rounded-full bg-sage-100 text-muted font-display font-extrabold text-sm flex items-center justify-center shrink-0';
+      step2Num.innerHTML = '<i data-lucide="lock" class="w-4 h-4" aria-hidden="true"></i>';
+      refreshIcons(step2Num);
+    }
+    if (step2Status) {
+      step2Status.textContent = 'Terkunci sebelum upload bukti bayar';
+    }
+  }
+
+  function showStage2() {
+    paymentGateUnlocked = true;
+    if (verifiedFileNameEl) {
+      verifiedFileNameEl.textContent = mainProofPicker ? mainProofPicker.getFileName() || 'Bukti Pembayaran' : 'Bukti Pembayaran';
+    }
+    if (verifiedChannelEl) {
+      verifiedChannelEl.textContent = radioVal('saluran_bayar') || 'Transfer Bank BSI';
+    }
+    if (stage1El) stage1El.hidden = true;
+    if (stage2El) stage2El.hidden = false;
+
+    if (stepPill1) {
+      stepPill1.className = 'flex items-center gap-3 p-4 rounded-md border border-sage-300 bg-sage-50/70';
+    }
+    if (step1Status) {
+      step1Status.textContent = 'Terunggah & terverifikasi';
+    }
+    if (stepPill2) {
+      stepPill2.className = 'flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50';
+    }
+    if (step2Num) {
+      step2Num.className = 'w-9 h-9 rounded-full bg-sage-600 text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0';
+      step2Num.textContent = '2';
+    }
+    if (step2Status) {
+      step2Status.textContent = 'Terbuka - silakan lengkapi data';
+    }
+  }
+
+  var mainProofPicker = createImageProofPicker({
+    input: document.getElementById('doc-bukti-bayar'),
+    dropzone: document.getElementById('dropzone-bukti-bayar'),
+    previewContainer: document.getElementById('preview-bukti-bayar'),
+    errorEl: document.getElementById('err-doc-bukti-bayar'),
+    onStateChange: function (hasValidFile) {
+      if (!hasValidFile) {
+        paymentGateUnlocked = false;
+        showStage1(true);
+      }
+      updateGateUI(hasValidFile);
+    },
+  });
+
+  if (unlockBtn) {
+    unlockBtn.addEventListener('click', async function () {
+      if (isUnlocking) return;
+
+      var rencanaOk = Boolean(radioVal('rencana_bayar'));
+      setFieldError(
+        form.querySelector('input[name="rencana_bayar"]'),
+        document.getElementById('err-rencana-bayar'),
+        rencanaOk ? '' : 'Pilih skema pembayaran.'
+      );
+
+      var saluranOk = Boolean(radioVal('saluran_bayar'));
+      setFieldError(
+        form.querySelector('input[name="saluran_bayar"]'),
+        document.getElementById('err-saluran-bayar'),
+        saluranOk ? '' : 'Pilih saluran pembayaran.'
+      );
+
+      var proofOk = mainProofPicker.validate(true);
+      if (!rencanaOk || !saluranOk || !proofOk) {
+        toast('Unggah foto bukti pembayaran transfer yang valid terlebih dahulu.', 'warning');
         return;
       }
 
@@ -590,192 +756,63 @@
         return;
       }
 
-      var origHtml = proofSubmitBtn ? proofSubmitBtn.innerHTML : '';
-      isUploadingProof = true;
-      if (proofSubmitBtn) {
-        proofSubmitBtn.disabled = true;
-        proofSubmitBtn.textContent = 'Mengirim bukti pembayaran...';
-      }
+      var origHtml = unlockBtn.innerHTML;
+      isUnlocking = true;
+      unlockBtn.disabled = true;
+      unlockBtn.setAttribute('aria-disabled', 'true');
+      unlockBtn.textContent = 'Memverifikasi bukti pembayaran...';
 
       try {
-        var uploadedClaim = await standalonePicker.ensureUploaded();
-        var linkRes = await window.ABA_API.attachPpdbPaymentProof({
-          regCode: regCode,
-          noTelepon: phone,
-          buktiBayar: uploadedClaim,
-        });
-
-        var linked = (linkRes && linkRes.data) || {};
-        if (proofSuccessMsg) {
-          proofSuccessMsg.textContent =
-            'Bukti pembayaran untuk ' +
-            (linked.namaAnak || 'calon siswa') +
-            ' (Kode ' +
-            (linked.regCode || regCode) +
-            ') berhasil dikirim dan terhubung dengan data pendaftaran siswa.';
+        await mainProofPicker.ensureUploaded();
+        showStage2();
+        toast('Bukti pembayaran terverifikasi! Silakan lengkapi formulir pendaftaran.', 'success');
+        var secTop = document.getElementById('formulir-ppdb');
+        if (secTop) {
+          secTop.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'start',
+          });
         }
-        if (proofSuccessBox) proofSuccessBox.hidden = false;
-
-        proofForm.reset();
-        standalonePicker.clear();
-        toast('Bukti pembayaran berhasil dikirim!', 'success');
       } catch (err) {
-        toast(
-          (err && err.message) || 'Gagal mengunggah bukti pembayaran. Periksa kode pendaftaran dan nomor telepon Anda.',
-          'warning'
+        setFieldError(
+          document.getElementById('doc-bukti-bayar'),
+          document.getElementById('err-doc-bukti-bayar'),
+          (err && err.message) || 'Gagal mengunggah bukti pembayaran. Pastikan file gambar valid (JPG/PNG/WebP maks. 2 MB).',
+          document.getElementById('dropzone-bukti-bayar')
         );
+        toast((err && err.message) || 'Gagal memverifikasi bukti pembayaran.', 'warning');
       } finally {
-        isUploadingProof = false;
-        if (proofSubmitBtn) {
-          proofSubmitBtn.disabled = false;
-          proofSubmitBtn.innerHTML = origHtml;
-          if (window.lucide && typeof window.lucide.createIcons === 'function') {
-            window.lucide.createIcons({ nodes: [proofSubmitBtn] });
-          }
-        }
+        isUnlocking = false;
+        unlockBtn.innerHTML = origHtml;
+        refreshIcons(unlockBtn);
+        updateGateUI(mainProofPicker.hasFile());
       }
     });
   }
 
-  // 3. PPDB Vertical Official Form, Live Sync, Autosave, Print & CSV Export
-  var form = document.getElementById('ppdb-form');
-  if (!form) return;
-
-  var DRAFT_STORAGE_KEY = 'aba_ppdb_draft_v1';
-  var REF_DATE_STR = '2026-07-01T00:00:00';
-  var DOC_INPUT_SLOTS = {
-    'doc-akta': 'akta',
-    'doc-kk': 'kk',
-    'doc-foto': 'foto',
-  };
-
-  var lastSubmittedPayload = null;
-  var saveTimer = null;
-  var isSubmitting = false;
-  var uploadedDocCache = {
-    akta: null,
-    kk: null,
-    foto: null,
-  };
-
-  var submitBtn = document.getElementById('ppdb-submit-btn');
-  var draftStatusEl = document.getElementById('ppdb-draft-status');
-  var clearDraftBtn = document.getElementById('ppdb-clear-draft');
-  var birthInput = document.getElementById('tanggal-lahir');
-  var ageHint = document.getElementById('usia-hint');
-  var statementPreviewBox = document.getElementById('pernyataan-preview');
-  var waliCustomBox = document.getElementById('wali-custom-fields');
-  var diseaseListEl = document.getElementById('riwayat-penyakit-list');
-  var addDiseaseBtn = document.getElementById('add-disease-row');
-  var printSheetEl = document.getElementById('ppdb-print-sheet');
-  var kartuNamaMuridEl = document.getElementById('kartu-nama-murid');
-  var kartuTempatLahirEl = document.getElementById('kartu-tempat-lahir');
-  var kartuTanggalLahirEl = document.getElementById('kartu-tanggal-lahir');
-  var kartuNamaOrtuEl = document.getElementById('kartu-nama-ortu');
-  var kartuPekerjaanEl = document.getElementById('kartu-pekerjaan');
-  var kartuAlamatEl = document.getElementById('kartu-alamat');
-  var mainProofPicker = createImageProofPicker({
-    input: document.getElementById('doc-bukti-bayar'),
-    dropzone: document.getElementById('dropzone-bukti-bayar'),
-    previewContainer: document.getElementById('preview-bukti-bayar'),
-    errorEl: document.getElementById('err-doc-bukti-bayar'),
-    required: false,
-  });
-
-  function val(id) {
-    var el = document.getElementById(id);
-    return el ? el.value.trim() : '';
+  if (backStage1Btn) {
+    backStage1Btn.addEventListener('click', function () {
+      showStage1(false);
+      updateGateUI(mainProofPicker.hasFile());
+    });
   }
 
-  function radioVal(name) {
-    var checked = form.querySelector('input[name="' + name + '"]:checked');
-    return checked ? checked.value : '';
-  }
-
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function formatDateId(dateStr) {
-    if (!dateStr) return '-';
-    var parts = dateStr.split('-');
-    if (parts.length !== 3) return dateStr;
-    var months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
-    ];
-    var mIdx = parseInt(parts[1], 10) - 1;
-    var monthName = months[mIdx] || parts[1];
-    return parseInt(parts[2], 10) + ' ' + monthName + ' ' + parts[0];
-  }
-
-  function setFieldError(field, errorEl, message, dropzone) {
-    if (field) {
-      if (message) {
-        field.setAttribute('aria-invalid', 'true');
-        field.classList.add('is-error');
-      } else {
-        field.removeAttribute('aria-invalid');
-        field.classList.remove('is-error');
-      }
-    }
-    if (dropzone) {
-      dropzone.classList.toggle('is-error', Boolean(message));
-    }
-    if (errorEl) {
-      errorEl.textContent = message || '';
-      errorEl.hidden = !message;
-    }
-  }
-
-  function formatBytes(bytes) {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-  }
-
-  function getFileSignature(file) {
-    if (!file) return '';
-    return file.name + ':' + file.size + ':' + file.lastModified;
-  }
-
-  function clearDocCacheSlot(slot) {
-    if (slot && Object.prototype.hasOwnProperty.call(uploadedDocCache, slot)) {
-      uploadedDocCache[slot] = null;
-    }
-  }
-
-  function clearAllDocCache() {
-    uploadedDocCache.akta = null;
-    uploadedDocCache.kk = null;
-    uploadedDocCache.foto = null;
-    if (mainProofPicker) {
-      mainProofPicker.clearCache();
-    }
-  }
-
+  // Required Document Validation (Akta & KK)
   function validateFileInput(input, required) {
     var errorId = input.getAttribute('data-error-target');
     var errorEl = errorId ? document.getElementById(errorId) : null;
     var dropzone = input.closest('[data-dropzone]');
-    var previewEl = dropzone ? dropzone.querySelector('[data-file-preview]') : null;
+    var preview = dropzone ? dropzone.querySelector('[data-file-preview]') : null;
     var files = input.files;
-    var slotKey = DOC_INPUT_SLOTS[input.id];
 
     if (!files || files.length === 0) {
-      clearDocCacheSlot(slotKey);
       if (dropzone) dropzone.classList.remove('has-file');
-      if (previewEl) {
-        previewEl.innerHTML = '';
-        previewEl.hidden = true;
+      if (preview) {
+        preview.innerHTML = '';
+        preview.hidden = true;
       }
       if (required) {
-        setFieldError(input, errorEl, 'Berkas ini wajib dipilih sebelum melanjutkan pendaftaran.', dropzone);
+        setFieldError(input, errorEl, 'Berkas ini wajib dilampirkan.', dropzone);
         return false;
       }
       setFieldError(input, errorEl, '', dropzone);
@@ -784,17 +821,16 @@
 
     var file = files[0];
     var lowerName = file.name.toLowerCase();
-    var validExt = ALLOWED_EXTENSIONS.some(function (ext) {
+    var validExt = ALLOWED_DOC_EXTENSIONS.some(function (ext) {
       return lowerName.endsWith(ext);
     });
 
     if (!validExt) {
       input.value = '';
-      clearDocCacheSlot(slotKey);
       if (dropzone) dropzone.classList.remove('has-file');
-      if (previewEl) {
-        previewEl.innerHTML = '';
-        previewEl.hidden = true;
+      if (preview) {
+        preview.innerHTML = '';
+        preview.hidden = true;
       }
       setFieldError(input, errorEl, 'Format file harus PDF, JPG, atau PNG.', dropzone);
       return false;
@@ -802,51 +838,50 @@
 
     if (file.size > MAX_FILE_BYTES) {
       input.value = '';
-      clearDocCacheSlot(slotKey);
       if (dropzone) dropzone.classList.remove('has-file');
-      if (previewEl) {
-        previewEl.innerHTML = '';
-        previewEl.hidden = true;
+      if (preview) {
+        preview.innerHTML = '';
+        preview.hidden = true;
       }
-      setFieldError(input, errorEl, 'Ukuran file maksimal 2 MB.', dropzone);
+      setFieldError(input, errorEl, 'Ukuran file maksimal 2 MB. Kompres atau pilih file lain.', dropzone);
       return false;
     }
 
     setFieldError(input, errorEl, '', dropzone);
     if (dropzone) dropzone.classList.add('has-file');
 
-    if (previewEl) {
-      previewEl.hidden = false;
-      previewEl.innerHTML = '';
+    if (preview) {
+      preview.hidden = false;
+      preview.innerHTML = '';
 
-      var infoWrap = document.createElement('div');
-      infoWrap.className = 'flex items-center justify-between gap-3 rounded-sm bg-white border border-sage-200 px-3 py-2 text-xs';
+      var wrap = document.createElement('div');
+      wrap.className = 'flex items-center justify-between gap-3 rounded-sm bg-white border border-sage-200 px-3 py-2 text-xs';
 
-      var meta = document.createElement('div');
-      meta.className = 'min-w-0';
-      var nameSpan = document.createElement('p');
-      nameSpan.className = 'font-semibold text-ink truncate';
-      nameSpan.textContent = file.name;
-      var sizeSpan = document.createElement('p');
-      sizeSpan.className = 'text-muted';
-      sizeSpan.textContent = formatBytes(file.size) + ' - Siap dilampirkan';
-      meta.appendChild(nameSpan);
-      meta.appendChild(sizeSpan);
+      var info = document.createElement('div');
+      info.className = 'min-w-0';
+      var nameEl = document.createElement('p');
+      nameEl.className = 'font-semibold text-ink truncate';
+      nameEl.textContent = file.name;
+      var metaEl = document.createElement('p');
+      metaEl.className = 'text-muted';
+      metaEl.textContent = formatBytes(file.size) + ' - Siap dikirim';
+      info.appendChild(nameEl);
+      info.appendChild(metaEl);
 
       var removeBtn = document.createElement('button');
       removeBtn.type = 'button';
-      removeBtn.className = 'shrink-0 min-h-[44px] px-3.5 rounded-full border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50';
+      removeBtn.className = 'shrink-0 min-h-[44px] px-3 rounded-full border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50';
       removeBtn.textContent = 'Hapus';
       removeBtn.addEventListener('click', function () {
         input.value = '';
-        clearDocCacheSlot(slotKey);
+        clearDocCacheSlot(DOC_INPUT_SLOTS[input.id]);
         validateFileInput(input, false);
         input.focus();
       });
 
-      infoWrap.appendChild(meta);
-      infoWrap.appendChild(removeBtn);
-      previewEl.appendChild(infoWrap);
+      wrap.appendChild(info);
+      wrap.appendChild(removeBtn);
+      preview.appendChild(wrap);
     }
 
     return true;
@@ -859,143 +894,39 @@
       ageHint.textContent = 'Patokan usia dihitung per 1 Juli 2026.';
       return;
     }
-    var dob = new Date(birthInput.value + 'T00:00:00');
+
+    var birth = new Date(birthInput.value + 'T00:00:00');
     var refDate = new Date(REF_DATE_STR);
-    if (isNaN(dob.getTime())) return;
+    if (isNaN(birth.getTime())) return;
 
-    var months =
-      (refDate.getFullYear() - dob.getFullYear()) * 12 +
-      (refDate.getMonth() - dob.getMonth());
-    if (refDate.getDate() < dob.getDate()) months -= 1;
-
-    var years = Math.floor(months / 12);
-    var remMonths = Math.max(0, months % 12);
-
-    if (years < 3 || years > 8) {
-      ageHint.textContent =
-        'Perkiraan usia pada 1 Juli 2026: ' + years + ' tahun ' + remMonths + ' bulan. Mohon pastikan tanggal lahir benar.';
-    } else if (years < 4) {
-      ageHint.textContent =
-        'Perkiraan usia pada 1 Juli 2026: ' + years + ' tahun ' + remMonths + ' bulan (konsultasikan kesiapan masuk Kelompok A).';
-    } else if (years === 4) {
-      ageHint.textContent =
-        'Perkiraan usia pada 1 Juli 2026: ' + years + ' tahun ' + remMonths + ' bulan. Rekomendasi: Kelompok A.';
-    } else {
-      ageHint.textContent =
-        'Perkiraan usia pada 1 Juli 2026: ' + years + ' tahun ' + remMonths + ' bulan. Rekomendasi: Kelompok B.';
+    var years = refDate.getFullYear() - birth.getFullYear();
+    var months = refDate.getMonth() - birth.getMonth();
+    if (refDate.getDate() < birth.getDate()) months -= 1;
+    if (months < 0) {
+      years -= 1;
+      months += 12;
     }
+
+    if (years < 0) {
+      ageHint.textContent = 'Tanggal lahir belum valid. Periksa kembali tahun lahir anak.';
+      return;
+    }
+
+    var recommendation =
+      years < 4
+        ? 'Di bawah usia minimal Kelompok A (konsultasikan dengan panitia PPDB).'
+        : years < 5
+        ? 'Rekomendasi: Kelompok A (TK A).'
+        : years <= 6
+        ? 'Rekomendasi: Kelompok B (TK B).'
+        : 'Usia di atas 6 tahun (silakan konfirmasi ke panitia PPDB).';
+
+    ageHint.textContent =
+      'Usia per 1 Juli 2026: ' + years + ' tahun ' + months + ' bulan. ' + recommendation;
   }
 
   if (birthInput) {
-    birthInput.addEventListener('change', function () {
-      updateAgeHint();
-      updateKartuPendaftaran();
-    });
-  }
-  if (kartuTanggalLahirEl) {
-    kartuTanggalLahirEl.addEventListener('change', function () {
-      syncFromKartu(kartuTanggalLahirEl);
-      updateStatementPreview();
-      scheduleDraftSave();
-    });
-  }
-
-  // Dynamic Disease History Table
-  function getDiseaseRows() {
-    if (!diseaseListEl) return [];
-    var rows = [];
-    diseaseListEl.querySelectorAll('.disease-row').forEach(function (row) {
-      var jenis = row.querySelector('input[name="penyakit_jenis[]"]');
-      var waktu = row.querySelector('input[name="penyakit_waktu[]"]');
-      var lama = row.querySelector('input[name="penyakit_lama[]"]');
-      rows.push({
-        jenis: jenis ? jenis.value.trim() : '',
-        waktu: waktu ? waktu.value.trim() : '',
-        lama: lama ? lama.value.trim() : '',
-      });
-    });
-    return rows;
-  }
-
-  function createDiseaseRow(data) {
-    var row = document.createElement('div');
-    row.className = 'disease-row grid grid-cols-1 md:grid-cols-12 gap-3 p-3.5 rounded-sm bg-cream border border-sage-100 items-end';
-
-    var col1 = document.createElement('div');
-    col1.className = 'md:col-span-5';
-    col1.innerHTML = '<label class="form-label text-xs">Jenis Penyakit</label><input type="text" name="penyakit_jenis[]" class="form-input" placeholder="Misal: Demam berdarah / Alergi dingin">';
-    col1.querySelector('input').value = (data && data.jenis) || '';
-
-    var col2 = document.createElement('div');
-    col2.className = 'md:col-span-3';
-    col2.innerHTML = '<label class="form-label text-xs">Waktu Menderita</label><input type="text" name="penyakit_waktu[]" class="form-input" placeholder="Misal: Usia 3 th / 2024">';
-    col2.querySelector('input').value = (data && data.waktu) || '';
-
-    var col3 = document.createElement('div');
-    col3.className = 'md:col-span-3';
-    col3.innerHTML = '<label class="form-label text-xs">Lamanya Menderita</label><input type="text" name="penyakit_lama[]" class="form-input" placeholder="Misal: 5 hari">';
-    col3.querySelector('input').value = (data && data.lama) || '';
-
-    var col4 = document.createElement('div');
-    col4.className = 'md:col-span-1 flex justify-end';
-    var delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.setAttribute('data-remove-disease', '');
-    delBtn.setAttribute('aria-label', 'Hapus baris riwayat penyakit');
-    delBtn.className = 'inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-sm border border-sage-200 bg-white text-muted hover:text-red-700 hover:bg-red-50';
-    delBtn.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i>';
-    col4.appendChild(delBtn);
-
-    row.appendChild(col1);
-    row.appendChild(col2);
-    row.appendChild(col3);
-    row.appendChild(col4);
-    bindDiseaseRow(row);
-    return row;
-  }
-
-  function bindDiseaseRow(row) {
-    if (!row) return;
-    row.querySelectorAll('input').forEach(function (inp) {
-      inp.addEventListener('input', scheduleDraftSave);
-    });
-    var delBtn = row.querySelector('[data-remove-disease]');
-    if (delBtn) {
-      delBtn.addEventListener('click', function () {
-        if (!diseaseListEl) return;
-        var allRows = diseaseListEl.querySelectorAll('.disease-row');
-        if (allRows.length <= 1) {
-          row.querySelectorAll('input').forEach(function (inp) {
-            inp.value = '';
-          });
-        } else {
-          diseaseListEl.removeChild(row);
-        }
-        scheduleDraftSave();
-      });
-    }
-  }
-
-  if (diseaseListEl) {
-    diseaseListEl.querySelectorAll('.disease-row').forEach(bindDiseaseRow);
-  }
-
-  if (addDiseaseBtn && diseaseListEl) {
-    addDiseaseBtn.addEventListener('click', function () {
-      var existing = diseaseListEl.querySelectorAll('.disease-row');
-      if (existing.length >= 5) {
-        toast('Maksimal 5 baris riwayat penyakit.', 'info');
-        return;
-      }
-      var newRow = createDiseaseRow();
-      diseaseListEl.appendChild(newRow);
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons({ nodes: [newRow] });
-      }
-      var firstInp = newRow.querySelector('input');
-      if (firstInp) firstInp.focus();
-      scheduleDraftSave();
-    });
+    birthInput.addEventListener('change', updateAgeHint);
   }
 
   // Live Kartu Pendaftaran Bidirectional Sync
@@ -1006,35 +937,8 @@
     }
   }
 
-  function getActiveParentPair() {
-    var signerChoice = radioVal('penandatangan_pernyataan') || 'Ayah';
-    if (signerChoice === 'Ibu') {
-      return {
-        nameId: 'nama-ibu',
-        nameErr: 'err-nama-ibu',
-        jobId: 'pekerjaan-ibu',
-        jobErr: 'err-pekerjaan-ibu',
-      };
-    }
-    if (signerChoice === 'Wali Lainnya') {
-      return {
-        nameId: 'wali-nama',
-        nameErr: 'err-wali-nama',
-        jobId: 'wali-pekerjaan',
-        jobErr: 'err-wali-pekerjaan',
-      };
-    }
-    return {
-      nameId: 'nama-ayah',
-      nameErr: 'err-nama-ayah',
-      jobId: 'pekerjaan-ayah',
-      jobErr: 'err-pekerjaan-ayah',
-    };
-  }
-
   function syncFromKartu(el) {
     if (!el || !el.id) return;
-    var pair = getActiveParentPair();
     if (el.id === 'kartu-nama-murid') {
       var targetNama = document.getElementById('nama-anak');
       if (targetNama) {
@@ -1054,16 +958,16 @@
         updateAgeHint();
       }
     } else if (el.id === 'kartu-nama-ortu') {
-      var targetOrtu = document.getElementById(pair.nameId);
+      var targetOrtu = document.getElementById('nama-ayah');
       if (targetOrtu) {
         targetOrtu.value = el.value;
-        setFieldError(targetOrtu, document.getElementById(pair.nameErr), '');
+        setFieldError(targetOrtu, document.getElementById('err-nama-ayah'), '');
       }
     } else if (el.id === 'kartu-pekerjaan') {
-      var targetJob = document.getElementById(pair.jobId);
+      var targetJob = document.getElementById('pekerjaan-ayah');
       if (targetJob) {
         targetJob.value = el.value;
-        setFieldError(targetJob, document.getElementById(pair.jobErr), '');
+        setFieldError(targetJob, document.getElementById('err-pekerjaan-ayah'), '');
       }
     } else if (el.id === 'kartu-alamat') {
       var targetAddr = document.getElementById('alamat');
@@ -1075,12 +979,11 @@
   }
 
   function updateKartuPendaftaran() {
-    var pair = getActiveParentPair();
     var namaAnakRaw = (document.getElementById('nama-anak') || {}).value || '';
     var tempatLahirRaw = (document.getElementById('tempat-lahir') || {}).value || '';
     var tanggalLahirRaw = birthInput ? birthInput.value : '';
-    var ortuNameRaw = (document.getElementById(pair.nameId) || {}).value || '';
-    var ortuJobRaw = (document.getElementById(pair.jobId) || {}).value || '';
+    var ortuNameRaw = (document.getElementById('nama-ayah') || {}).value || '';
+    var ortuJobRaw = (document.getElementById('pekerjaan-ayah') || {}).value || '';
     var alamatRaw = (document.getElementById('alamat') || {}).value || '';
 
     setSyncedInput(kartuNamaMuridEl, namaAnakRaw);
@@ -1091,7 +994,6 @@
     setSyncedInput(kartuAlamatEl, alamatRaw);
   }
 
-  // Live Statement Data & Preview (Step 6)
   function getFullAddressText() {
     var parts = [
       val('alamat'),
@@ -1104,274 +1006,129 @@
     return parts.join(', ') || '-';
   }
 
-  function getStatementData() {
-    var signerChoice = radioVal('penandatangan_pernyataan') || 'Ayah';
-    var fullAddr = getFullAddressText();
-    var groupSelect = document.getElementById('kelompok-belajar');
-    var groupShort = groupSelect && groupSelect.value === 'kelompok-a'
-      ? 'Kelompok A'
-      : groupSelect && groupSelect.value === 'kelompok-b'
-      ? 'Kelompok B'
-      : 'Kelompok A / B';
-
-    var signerName = '-';
-    var signerJob = '-';
-    var signerTelp = val('no-whatsapp') || '-';
-    var relation = 'Orang Tua';
-
-    if (signerChoice === 'Ibu') {
-      signerName = val('nama-ibu') || '-';
-      signerJob = val('pekerjaan-ibu') || '-';
-      signerTelp = val('telp-ibu') || val('no-whatsapp') || '-';
-      relation = (val('status-ibu') || 'Ibu Kandung') + ' Calon Peserta Didik';
-    } else if (signerChoice === 'Wali Lainnya') {
-      signerName = val('wali-nama') || '-';
-      signerJob = val('wali-pekerjaan') || '-';
-      signerTelp = val('wali-telp') || val('no-whatsapp') || '-';
-      relation = val('wali-hubungan') || 'Wali Calon Peserta Didik';
-    } else {
-      signerName = val('nama-ayah') || '-';
-      signerJob = val('pekerjaan-ayah') || '-';
-      signerTelp = val('telp-ayah') || val('no-whatsapp') || '-';
-      relation = (val('status-ayah') || 'Ayah Kandung') + ' Calon Peserta Didik';
-    }
-
-    return {
-      signerChoice: signerChoice,
-      signerName: signerName,
-      signerJob: signerJob,
-      signerAddress: fullAddr,
-      signerTelp: signerTelp,
-      agama: val('agama-anak') || 'Islam',
-      childName: val('nama-anak') || '-',
-      gender: radioVal('jenis_kelamin') || '-',
-      groupShort: groupShort,
-      relation: relation,
-    };
-  }
-
-  function updateStatementPreview() {
-    var signerChoice = radioVal('penandatangan_pernyataan') || 'Ayah';
-    if (waliCustomBox) {
-      waliCustomBox.hidden = signerChoice !== 'Wali Lainnya';
-    }
-    if (!statementPreviewBox) return;
-
-    var st = getStatementData();
-    statementPreviewBox.innerHTML = '';
-
-    var intro = document.createElement('p');
-    intro.className = 'font-medium';
-    intro.textContent = 'Yang bertanda tangan di bawah ini:';
-    statementPreviewBox.appendChild(intro);
-
-    var dl = document.createElement('dl');
-    dl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 p-3.5 rounded-sm bg-white border border-sage-200 text-xs sm:text-sm';
-    var pairs = [
-      ['Nama Orang Tua / Wali', st.signerName],
-      ['Pekerjaan', st.signerJob],
-      ['Alamat Orang Tua / Wali', st.signerAddress],
-      ['Telepon / HP', st.signerTelp],
-      ['Agama', st.agama],
-      ['Jenis Kelamin Peserta Didik', st.gender],
-      ['Diterima di Kelas', st.groupShort],
-      ['Hubungan dengan Calon Peserta Didik', st.relation],
-    ];
-    pairs.forEach(function (pair) {
-      var wrap = document.createElement('div');
-      var dt = document.createElement('dt');
-      dt.className = 'text-xs text-muted';
-      dt.textContent = pair[0];
-      var dd = document.createElement('dd');
-      dd.className = 'font-semibold text-ink';
-      dd.textContent = pair[1];
-      wrap.appendChild(dt);
-      wrap.appendChild(dd);
-      dl.appendChild(wrap);
-    });
-    statementPreviewBox.appendChild(dl);
-
-    var titleEl = document.createElement('p');
-    titleEl.className = 'font-display font-bold text-center text-ink pt-2 tracking-wide';
-    titleEl.textContent = 'MENYATAKAN';
-    statementPreviewBox.appendChild(titleEl);
-
-    var bodyP = document.createElement('p');
-    bodyP.textContent =
-      'Bahwa saya selaku orang tua/wali peserta didik yang bernama ' +
-      st.childName +
-      ' Kelas ' +
-      st.groupShort +
-      " BA 'Aisyiyah Pacitan, menyatakan dengan sesungguhnya:";
-    statementPreviewBox.appendChild(bodyP);
-
-    var ol = document.createElement('ol');
-    ol.className = 'list-decimal list-inside space-y-1.5 text-ink';
-    var li1 = document.createElement('li');
-    li1.textContent = 'Bersedia membimbing dan mengawasi peserta didik tersebut di atas untuk menaati tata tertib Madrasah.';
-    var li2 = document.createElement('li');
-    li2.textContent = 'Tidak keberatan peserta didik di atas menerima sanksi sesuai dengan ketentuan Madrasah.';
-    ol.appendChild(li1);
-    ol.appendChild(li2);
-    statementPreviewBox.appendChild(ol);
-
-    var closeP = document.createElement('p');
-    closeP.textContent = 'Demikian surat pernyataan ini saya buat dengan sebenarnya serta penuh rasa tanggung jawab.';
-    statementPreviewBox.appendChild(closeP);
-
-    var metaSign = document.createElement('p');
-    metaSign.className = 'pt-2 text-xs text-muted';
-    metaSign.textContent =
-      "Dokumen cetak/PDF nanti disertai kolom tanda tangan Orang Tua/Wali dan mengetahui Kepala BA 'Aisyiyah Pacitan (Endah Kurnia Dewi, S.Pd - NBA. 0218.7508.34031).";
-    statementPreviewBox.appendChild(metaSign);
-  }
-
-  form.querySelectorAll('input[name="penandatangan_pernyataan"]').forEach(function (r) {
-    r.addEventListener('change', updateStatementPreview);
-  });
-
   // Autosave Draft (localStorage)
   function saveDraft() {
     try {
-      var fields = {};
-      form.querySelectorAll('input, select, textarea').forEach(function (el) {
-        if (!el.id || el.type === 'file' || el.type === 'radio' || el.type === 'checkbox') return;
-        if (el.name && el.name.indexOf('penyakit_') === 0) return;
-        fields[el.id] = el.value;
-      });
-
-      var radios = {};
-      form.querySelectorAll('input[type="radio"]:checked').forEach(function (r) {
-        radios[r.name] = r.value;
-      });
-
-      var imunisasi = [];
-      form.querySelectorAll('input[name="imunisasi"]:checked').forEach(function (c) {
-        imunisasi.push(c.value);
-      });
-
-      var draft = {
-        fields: fields,
-        radios: radios,
-        imunisasi: imunisasi,
-        diseases: getDiseaseRows(),
-        updatedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      var data = {
+        fields: {},
+        radios: {},
+        savedAt: new Date().toISOString(),
       };
 
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      form.querySelectorAll('input, select, textarea').forEach(function (el) {
+        if (!el.name || el.type === 'file' || el.name === 'persetujuan') return;
+        if (el.type === 'radio') {
+          if (el.checked) data.radios[el.name] = el.value;
+        } else if (el.type !== 'checkbox') {
+          data.fields[el.name] = el.value;
+        }
+      });
+
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data));
+
       if (draftStatusEl) {
-        draftStatusEl.textContent = 'Draft tersimpan otomatis pukul ' + draft.updatedAt + ' WIB di browser ini.';
+        var now = new Date();
+        var hh = String(now.getHours()).padStart(2, '0');
+        var mm = String(now.getMinutes()).padStart(2, '0');
+        draftStatusEl.textContent = 'Draft tersimpan otomatis pukul ' + hh + '.' + mm + ' WIB di browser ini.';
       }
     } catch (err) {
-      // Ignore storage quota or private mode errors safely
+      // Ignore storage quota / private mode cleanly
     }
   }
 
   function scheduleDraftSave() {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveDraft, 250);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveDraft, 280);
   }
 
   function restoreDraft() {
     try {
-      var raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (!raw) return false;
-      var draft = JSON.parse(raw);
-      if (!draft || typeof draft !== 'object') return false;
+      var raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
 
-      if (draft.fields) {
-        Object.keys(draft.fields).forEach(function (id) {
-          var el = document.getElementById(id);
-          if (el && el.type !== 'file') {
-            el.value = draft.fields[id];
+      if (data.fields) {
+        Object.keys(data.fields).forEach(function (name) {
+          var el = form.querySelector('[name="' + name + '"]');
+          if (el && el.type !== 'file' && el.type !== 'radio' && el.type !== 'checkbox') {
+            el.value = data.fields[name];
           }
         });
       }
 
-      if (draft.radios) {
-        Object.keys(draft.radios).forEach(function (name) {
-          var valToSet = draft.radios[name];
-          form.querySelectorAll('input[name="' + name + '"]').forEach(function (r) {
-            r.checked = r.value === valToSet;
-          });
+      if (data.radios) {
+        Object.keys(data.radios).forEach(function (name) {
+          var target = form.querySelector('input[type="radio"][name="' + name + '"][value="' + data.radios[name] + '"]');
+          if (target) {
+            target.checked = true;
+            if (name === 'saluran_bayar' && channelDetailBox && CHANNEL_INSTRUCTIONS[target.value]) {
+              channelDetailBox.innerHTML = '<strong>Instruksi:</strong> ' + CHANNEL_INSTRUCTIONS[target.value];
+            }
+          }
         });
-      }
-
-      if (Array.isArray(draft.imunisasi)) {
-        form.querySelectorAll('input[name="imunisasi"]').forEach(function (c) {
-          c.checked = draft.imunisasi.indexOf(c.value) !== -1;
-        });
-      }
-
-      if (diseaseListEl && Array.isArray(draft.diseases) && draft.diseases.length > 0) {
-        diseaseListEl.innerHTML = '';
-        draft.diseases.forEach(function (rowObj) {
-          diseaseListEl.appendChild(createDiseaseRow(rowObj));
-        });
-        if (window.lucide && typeof window.lucide.createIcons === 'function') {
-          window.lucide.createIcons({ nodes: [diseaseListEl] });
-        }
       }
 
       updateAgeHint();
-      if (draftStatusEl && draft.updatedAt) {
-        draftStatusEl.textContent = 'Draft terakhir dipulihkan (tersimpan pukul ' + draft.updatedAt + ' WIB).';
+      updateKartuPendaftaran();
+
+      if (draftStatusEl) {
+        draftStatusEl.textContent = 'Draft pengisian sebelumnya berhasil dipulihkan (berkas perlu dipilih ulang).';
       }
-      return true;
     } catch (err) {
-      return false;
+      // Ignore malformed draft
     }
   }
 
   function clearDraft() {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
     try {
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch (err) {
-      // Ignore safely
+      // Ignore storage error
     }
   }
 
-  // Wire file inputs
-  form.querySelectorAll('[data-file-input]').forEach(function (fileInput) {
-    fileInput.addEventListener('change', function () {
-      clearDocCacheSlot(DOC_INPUT_SLOTS[fileInput.id]);
-      validateFileInput(fileInput, fileInput.hasAttribute('data-required'));
+  // Wire file inputs (Akta & KK)
+  form.querySelectorAll('[data-file-input]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      clearDocCacheSlot(DOC_INPUT_SLOTS[input.id]);
+      validateFileInput(input, false);
     });
   });
 
-  // Live error clearing, Kartu Pendaftaran + Surat Pernyataan sync & draft save
-  form.querySelectorAll('input:not([type="file"]), select, textarea').forEach(function (el) {
-    var eventName = el.type === 'radio' || el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
-    el.addEventListener(eventName, function () {
-      var errId = el.getAttribute('aria-describedby') || el.getAttribute('data-error-target');
-      if (errId && errId.indexOf('err-') !== -1) {
-        var cleanId = errId.split(' ').filter(function (part) {
-          return part.indexOf('err-') === 0;
-        })[0];
-        var errEl = cleanId ? document.getElementById(cleanId) : null;
-        setFieldError(el, errEl, '');
-      }
-      if (el.name === 'jenis_kelamin') setFieldError(el, document.getElementById('err-jenis-kelamin'), '');
-      if (el.name === 'program_kelas') setFieldError(el, document.getElementById('err-program-kelas'), '');
-      if (el.name === 'rencana_bayar') setFieldError(el, document.getElementById('err-rencana-bayar'), '');
-      if (el.name === 'saluran_bayar') setFieldError(el, document.getElementById('err-saluran-bayar'), '');
-      if (el.id && el.id.indexOf('kartu-') === 0) {
-        syncFromKartu(el);
-      } else {
-        updateKartuPendaftaran();
-      }
-      updateStatementPreview();
-      scheduleDraftSave();
-    });
+  // Live error clearing, Kartu Pendaftaran sync & draft save
+  form.addEventListener('input', function (e) {
+    var target = e.target;
+    if (!target || target.type === 'file') return;
+    if (target.id && target.id.indexOf('kartu-') === 0) {
+      syncFromKartu(target);
+    }
+    var errId = target.getAttribute('aria-describedby');
+    if (errId) {
+      errId.split(' ').forEach(function (id) {
+        if (id.indexOf('err-') === 0) {
+          setFieldError(target, document.getElementById(id), '');
+        }
+      });
+    }
+    updateKartuPendaftaran();
+    scheduleDraftSave();
+  });
+
+  form.addEventListener('change', function (e) {
+    var target = e.target;
+    if (!target || target.type === 'file') return;
+    if (target.id && target.id.indexOf('kartu-') === 0) {
+      syncFromKartu(target);
+    }
+    updateKartuPendaftaran();
+    scheduleDraftSave();
   });
 
   // Validation Helpers
   function validatePhone(value, isWaStrict) {
-    var cleaned = String(value || '').replace(/[\s\-()]/g, '');
+    var cleaned = value.replace(/[\s\-()]/g, '');
     if (isWaStrict) {
       return /^(08|628|\+628)[0-9]{8,13}$/.test(cleaned);
     }
@@ -1380,54 +1137,51 @@
 
   function validateDateNotFuture(dateStr) {
     if (!dateStr) return false;
-    var dt = new Date(dateStr + 'T00:00:00');
-    var today = new Date();
-    return !isNaN(dt.getTime()) && dt <= today;
+    var d = new Date(dateStr + 'T00:00:00');
+    if (isNaN(d.getTime())) return false;
+    return d <= new Date();
   }
 
-  function validateForm() {
+  function validateStage2Form() {
     var firstInvalid = null;
 
-    function rec(el, errId, msg) {
+    function rec(field, errId, msg) {
       var errEl = errId ? document.getElementById(errId) : null;
-      setFieldError(el, errEl, msg);
-      if (msg && !firstInvalid && el) {
-        firstInvalid = el;
-      }
+      setFieldError(field, errEl, msg);
+      if (msg && !firstInvalid && field) firstInvalid = field;
     }
 
-    // Kartu Pendaftaran & Program
-    rec(document.getElementById('penghasilan-sebulan'), 'err-penghasilan-sebulan', val('penghasilan-sebulan') ? '' : 'Pilih kisaran penghasilan bulanan.');
+    // Identitas Anak & Program
     rec(document.getElementById('kelompok-belajar'), 'err-kelompok-belajar', val('kelompok-belajar') ? '' : 'Pilih kelompok belajar yang dituju.');
-    rec(form.querySelector('input[name="program_kelas"]'), 'err-program-kelas', radioVal('program_kelas') ? '' : 'Pilih program layanan.');
+    rec(form.querySelector('input[name="program_kelas"]'), 'err-program-kelas', radioVal('program_kelas') ? '' : 'Pilih program kelas yang diinginkan.');
     rec(document.getElementById('ukuran-hijau'), 'err-ukuran-hijau', val('ukuran-hijau') ? '' : 'Pilih ukuran seragam hijau.');
     rec(document.getElementById('ukuran-batik'), 'err-ukuran-batik', val('ukuran-batik') ? '' : 'Pilih ukuran seragam batik.');
     rec(document.getElementById('ukuran-olga'), 'err-ukuran-olga', val('ukuran-olga') ? '' : 'Pilih ukuran seragam olahraga.');
 
-    // Identitas Anak (1 s.d. 12)
-    rec(document.getElementById('nama-anak'), 'err-nama-anak', val('nama-anak').length >= 3 ? '' : 'Masukkan nama lengkap anak (minimal 3 karakter).');
-    rec(document.getElementById('nik-anak'), 'err-nik-anak', /^\d{16}$/.test(val('nik-anak')) ? '' : 'NIK anak harus 16 digit angka.');
-    rec(form.querySelector('input[name="jenis_kelamin"]'), 'err-jenis-kelamin', radioVal('jenis_kelamin') ? '' : 'Pilih jenis kelamin calon peserta didik.');
-    rec(document.getElementById('tempat-lahir'), 'err-tempat-lahir', val('tempat-lahir').length >= 2 ? '' : 'Masukkan tempat lahir anak.');
-
-    var tglMsg = '';
-    if (!val('tanggal-lahir')) tglMsg = 'Pilih tanggal lahir anak.';
-    else if (!validateDateNotFuture(val('tanggal-lahir'))) tglMsg = 'Tanggal lahir tidak boleh melebihi hari ini.';
-    rec(birthInput, 'err-tanggal-lahir', tglMsg);
-
-    rec(document.getElementById('alamat'), 'err-alamat', val('alamat').length >= 5 ? '' : 'Masukkan alamat rumah secara jelas.');
+    rec(document.getElementById('nama-anak'), 'err-nama-anak', val('nama-anak').length >= 3 ? '' : 'Masukkan nama lengkap anak minimal 3 karakter.');
+    rec(document.getElementById('nik-anak'), 'err-nik-anak', /^\d{16}$/.test(val('nik-anak')) ? '' : 'NIK anak harus terdiri dari 16 digit angka.');
+    rec(form.querySelector('input[name="jenis_kelamin"]'), 'err-jenis-kelamin', radioVal('jenis_kelamin') ? '' : 'Pilih jenis kelamin anak.');
+    rec(document.getElementById('tempat-lahir'), 'err-tempat-lahir', val('tempat-lahir').length >= 2 ? '' : 'Masukkan kota/kabupaten tempat lahir anak.');
+    rec(
+      birthInput,
+      'err-tanggal-lahir',
+      validateDateNotFuture(val('tanggal-lahir')) ? '' : 'Pilih tanggal lahir anak yang valid (tidak melebihi hari ini).'
+    );
+    rec(document.getElementById('alamat'), 'err-alamat', val('alamat').length >= 5 ? '' : 'Tuliskan alamat jalan/dusun minimal 5 karakter.');
     rec(document.getElementById('alamat-rt'), 'err-alamat-rt', val('alamat-rt') ? '' : 'Isi RT.');
     rec(document.getElementById('alamat-rw'), 'err-alamat-rw', val('alamat-rw') ? '' : 'Isi RW.');
-    rec(document.getElementById('desa-kelurahan'), 'err-desa-kelurahan', val('desa-kelurahan').length >= 2 ? '' : 'Masukkan desa atau kelurahan.');
+    rec(document.getElementById('desa-kelurahan'), 'err-desa-kelurahan', val('desa-kelurahan').length >= 2 ? '' : 'Masukkan desa/kelurahan.');
     rec(document.getElementById('kecamatan'), 'err-kecamatan', val('kecamatan').length >= 2 ? '' : 'Masukkan kecamatan.');
     rec(document.getElementById('kabupaten'), 'err-kabupaten', val('kabupaten').length >= 2 ? '' : 'Masukkan kabupaten.');
     rec(
       document.getElementById('no-whatsapp'),
       'err-no-whatsapp',
-      validatePhone(val('no-whatsapp'), true) ? '' : 'Masukkan nomor WhatsApp aktif diawali 08 atau 628 (10–15 digit).'
+      validatePhone(val('no-whatsapp'), true) ? '' : 'Masukkan nomor WhatsApp aktif yang valid (contoh: 081234567890).'
     );
 
-    // A. Identitas Orang Tua / Wali (1. Ayah & 2. Ibu)
+    // A. Identitas Orang Tua / Wali
+    rec(document.getElementById('penghasilan-sebulan'), 'err-penghasilan-sebulan', val('penghasilan-sebulan') ? '' : 'Pilih kisaran penghasilan orang tua sebulan.');
+
     rec(document.getElementById('nama-ayah'), 'err-nama-ayah', val('nama-ayah').length >= 2 ? '' : 'Masukkan nama lengkap ayah/wali.');
     rec(document.getElementById('tempat-lahir-ayah'), 'err-tempat-lahir-ayah', val('tempat-lahir-ayah').length >= 2 ? '' : 'Masukkan tempat lahir ayah.');
     rec(
@@ -1467,66 +1221,40 @@
       !emailVal || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal) ? '' : 'Format email tidak valid.'
     );
 
-    // D. Pembayaran & Berkas
-    rec(form.querySelector('input[name="rencana_bayar"]'), 'err-rencana-bayar', radioVal('rencana_bayar') ? '' : 'Pilih skema pembayaran.');
-    rec(form.querySelector('input[name="saluran_bayar"]'), 'err-saluran-bayar', radioVal('saluran_bayar') ? '' : 'Pilih saluran pembayaran.');
-
+    // B. Berkas Wajib (Akta & KK)
     var docAkta = document.getElementById('doc-akta');
     if (docAkta && !validateFileInput(docAkta, true) && !firstInvalid) firstInvalid = docAkta;
 
     var docKk = document.getElementById('doc-kk');
     if (docKk && !validateFileInput(docKk, true) && !firstInvalid) firstInvalid = docKk;
 
-    var docFoto = document.getElementById('doc-foto');
-    if (docFoto && !validateFileInput(docFoto, false) && !firstInvalid) firstInvalid = docFoto;
-
-    if (mainProofPicker && !mainProofPicker.validate(false) && !firstInvalid) {
-      firstInvalid = document.getElementById('doc-bukti-bayar');
-    }
-
-    // E. Surat Pernyataan & Persetujuan
-    if (radioVal('penandatangan_pernyataan') === 'Wali Lainnya') {
-      rec(document.getElementById('wali-nama'), 'err-wali-nama', val('wali-nama').length >= 2 ? '' : 'Masukkan nama wali.');
-      rec(document.getElementById('wali-hubungan'), 'err-wali-hubungan', val('wali-hubungan').length >= 2 ? '' : 'Masukkan hubungan dengan calon siswa.');
-      rec(document.getElementById('wali-pekerjaan'), 'err-wali-pekerjaan', val('wali-pekerjaan').length >= 2 ? '' : 'Masukkan pekerjaan wali.');
-      rec(
-        document.getElementById('wali-telp'),
-        'err-wali-telp',
-        validatePhone(val('wali-telp'), false) ? '' : 'Masukkan nomor telepon/HP wali.'
-      );
-    }
-
+    // Persetujuan
     var consent = document.getElementById('persetujuan');
     rec(
       consent,
       'err-persetujuan',
-      consent && consent.checked ? '' : 'Centang pernyataan persetujuan pendaftaran terlebih dahulu.'
+      consent && consent.checked ? '' : 'Centang pernyataan kebenaran data pendaftaran terlebih dahulu.'
     );
 
     return firstInvalid;
   }
 
-  // Collect Complete Payload for Print Sheet, CSV, Modal & Optional API Hook
+  // Collect Summary Payload for Print Sheet, CSV & Modal
   function collectFullPayload(regCode) {
     var groupSelect = document.getElementById('kelompok-belajar');
     var groupLabel = groupSelect && groupSelect.selectedIndex >= 0
       ? groupSelect.options[groupSelect.selectedIndex].text
       : '-';
-
-    var imunList = [];
-    form.querySelectorAll('input[name="imunisasi"]:checked').forEach(function (c) {
-      imunList.push(c.value);
-    });
-    if (val('imunisasi-lainnya')) {
-      imunList.push(val('imunisasi-lainnya'));
-    }
+    var groupShort = groupSelect && groupSelect.value === 'kelompok-a'
+      ? 'Kelompok A'
+      : groupSelect && groupSelect.value === 'kelompok-b'
+      ? 'Kelompok B'
+      : 'Kelompok A / B';
 
     var aktaFile = document.getElementById('doc-akta') && document.getElementById('doc-akta').files[0];
     var kkFile = document.getElementById('doc-kk') && document.getElementById('doc-kk').files[0];
-    var fotoFile = document.getElementById('doc-foto') && document.getElementById('doc-foto').files[0];
     var buktiBayarFile = document.getElementById('doc-bukti-bayar') && document.getElementById('doc-bukti-bayar').files[0];
 
-    var statement = getStatementData();
     var submittedDateText = new Date().toLocaleDateString('id-ID', {
       day: '2-digit',
       month: 'long',
@@ -1537,7 +1265,7 @@
       regCode: regCode,
       submittedDateText: submittedDateText,
       kelompokLabel: groupLabel,
-      kelompokShort: statement.groupShort,
+      kelompokShort: groupShort,
       programKelas: radioVal('program_kelas') || '-',
       namaAnak: val('nama-anak'),
       namaPanggilan: val('nama-panggilan') || '-',
@@ -1578,50 +1306,17 @@
       telpIbu: val('telp-ibu'),
       penghasilanSebulan: val('penghasilan-sebulan'),
       emailOrtu: val('email-ortu') || '-',
-      statusRumah: radioVal('status_rumah') || '-',
-      penghuniTotal: val('penghuni-total') || '-',
-      penghuniDewasa: val('penghuni-dewasa') || '-',
-      penghuniAnak: val('penghuni-anak') || '-',
-      tempatBermain: radioVal('tempat_bermain') || '-',
-      pergaulanSebaya: radioVal('pergaulan_sebaya') || '-',
-      makanPagi: radioVal('makan_pagi') || '-',
-      makanSiang: radioVal('makan_siang') || '-',
-      makanSore: radioVal('makan_sore') || '-',
-      makanSela: radioVal('makan_sela') || '-',
-      hubunganAyah: radioVal('hubungan_ayah') || '-',
-      hubunganIbu: radioVal('hubungan_ibu') || '-',
-      hubunganSaudara: radioVal('hubungan_saudara') || '-',
-      bakMandiri: radioVal('bak_mandiri') || '-',
-      babMandiri: radioVal('bab_mandiri') || '-',
-      tidurMalamJam: val('tidur-malam-jam') || '-',
-      bangunPagiJam: val('bangun-pagi-jam') || '-',
-      kualitasTidurMalam: radioVal('kualitas_tidur_malam') || '-',
-      tidurSiangJam: (val('tidur-siang-mulai') || '-') + ' s.d. ' + (val('tidur-siang-selesai') || '-'),
-      frekuensiTidurSiang: radioVal('frekuensi_tidur_siang') || '-',
-      kencingTidur: radioVal('kencing_tidur') || '-',
-      mulutTidur: radioVal('mulut_tidur') || '-',
-      catatanTidur: val('catatan-tidur') || '-',
-      kondisiKandungan: (radioVal('kondisi_kandungan') || '-') + (val('ket-kandungan') ? ' (' + val('ket-kandungan') + ')' : ''),
-      perkembangan12Bln: (radioVal('perkembangan_12bln') || '-') + (val('ket-perkembangan') ? ' (' + val('ket-perkembangan') + ')' : ''),
-      disusuiOleh: radioVal('disusui_oleh') || '-',
-      lamaAsi: val('lama-asi') ? val('lama-asi') + ' bulan' : '-',
-      jenisSusu: radioVal('jenis_susu') || '-',
-      makananTambahan: val('makanan-tambahan') || '-',
-      kelainanTubuh: val('kelainan-tubuh') || '-',
-      bakatAnak: val('bakat-anak') || '-',
-      penyakitKeras: val('penyakit-keras') || '-',
-      riwayatPenyakit: getDiseaseRows().filter(function (r) {
-        return r.jenis || r.waktu || r.lama;
-      }),
-      imunisasi: imunList.length > 0 ? imunList.join(', ') : '-',
       rencanaBayar: radioVal('rencana_bayar') || '-',
       saluranBayar: radioVal('saluran_bayar') || '-',
-      dokumenList: [aktaFile ? aktaFile.name : '', kkFile ? kkFile.name : '', fotoFile ? fotoFile.name : '', buktiBayarFile ? 'Bukti Bayar: ' + buktiBayarFile.name : ''].filter(Boolean).join(', ') || '-',
-      statement: statement,
+      dokumenList: [
+        buktiBayarFile ? 'Bukti Bayar: ' + buktiBayarFile.name : '',
+        aktaFile ? 'Akta: ' + aktaFile.name : '',
+        kkFile ? 'KK: ' + kkFile.name : '',
+      ].filter(Boolean).join(', ') || '-',
     };
   }
 
-  // Render Official Printable Packet (#ppdb-print-sheet - zero h1-h6 headings)
+  // Render Official Printable Sheet (#ppdb-print-sheet - clean without deleted B/C/Surat Pernyataan)
   function renderPrintSheet(p) {
     if (!printSheetEl) return;
 
@@ -1640,20 +1335,6 @@
         '</div>' +
       '</div>';
 
-    var diseaseRows = p.riwayatPenyakit.slice();
-    while (diseaseRows.length < 3) {
-      diseaseRows.push({ jenis: '-', waktu: '-', lama: '-' });
-    }
-    var diseaseTableHtml =
-      '<table class="print-table print-grid-table">' +
-        '<thead><tr><th>Jenis Penyakit</th><th>Waktu Menderita</th><th>Lamanya Menderita</th></tr></thead>' +
-        '<tbody>' +
-        diseaseRows.map(function (r) {
-          return '<tr><td>' + escapeHtml(r.jenis || '-') + '</td><td>' + escapeHtml(r.waktu || '-') + '</td><td>' + escapeHtml(r.lama || '-') + '</td></tr>';
-        }).join('') +
-        '</tbody>' +
-      '</table>';
-
     var html =
       kopHtml +
       '<div class="print-doc-heading">' +
@@ -1662,13 +1343,13 @@
       '</div>' +
 
       '<div class="print-section">' +
-        '<p class="print-section-title">I. KARTU PENDAFTARAN, PROGRAM &amp; SERAGAM</p>' +
+        '<p class="print-section-title">I. KARTU PENDAFTARAN, PROGRAM &amp; PEMBAYARAN</p>' +
         '<table class="print-table">' +
           rowHtml('Kelompok & Program', p.kelompokShort + ' | ' + p.programKelas) +
           rowHtml('Nama Murid', p.namaAnak) +
           rowHtml('Tempat & Tanggal Lahir', p.ttlAnak) +
-          rowHtml('Nama Orang Tua / Wali', p.statement.signerName + ' (' + p.statement.relation + ')') +
-          rowHtml('Pekerjaan & Penghasilan/Bln', p.statement.signerJob + ' | ' + p.penghasilanSebulan) +
+          rowHtml('Nama Orang Tua', p.namaAyah + ' & ' + p.namaIbu) +
+          rowHtml('Pekerjaan & Penghasilan/Bln', p.pekerjaanAyah + ' | ' + p.penghasilanSebulan) +
           rowHtml('Agama / Alamat Rumah', p.agama + ' | ' + p.alamatLengkap) +
           rowHtml('Ukuran Seragam (3 Stel)', p.ukuranSeragamSummary + ' (Konfirmasi pengambilan ke PJ Seragam)') +
           rowHtml('Pembayaran & Berkas Digital', p.rencanaBayar + ' (' + p.saluranBayar + ') | Berkas: ' + p.dokumenList) +
@@ -1699,67 +1380,6 @@
           rowHtml('Pendidikan / Pekerjaan / Telp Ibu', p.pendidikanIbu + ' | ' + p.pekerjaanIbu + ' | ' + p.telpIbu) +
           rowHtml('Penghasilan Sebulan / Email', p.penghasilanSebulan + ' | ' + p.emailOrtu) +
         '</table>' +
-      '</div>' +
-
-      '<div class="print-section">' +
-        '<p class="print-section-title">IV. KEADAAN ANAK DALAM KELUARGA &amp; KESEHATAN ANAK</p>' +
-        '<table class="print-table">' +
-          rowHtml('Keadaan Rumah & Penghuni', p.statusRumah + ' (Total: ' + p.penghuniTotal + ', Dewasa: ' + p.penghuniDewasa + ', Anak: ' + p.penghuniAnak + ')') +
-          rowHtml('Tempat Bermain & Teman Sebaya', 'Bermain luar: ' + p.tempatBermain + ' | Pergaulan sebaya: ' + p.pergaulanSebaya) +
-          rowHtml('Nafsu Makan', 'Pagi: ' + p.makanPagi + ', Siang: ' + p.makanSiang + ', Sore: ' + p.makanSore + ', Sela: ' + p.makanSela) +
-          rowHtml('Hubungan Keluarga', 'Ayah: ' + p.hubunganAyah + ', Ibu: ' + p.hubunganIbu + ', Saudara: ' + p.hubunganSaudara) +
-          rowHtml('Kebersihan BAK / BAB', 'BAK: ' + p.bakMandiri + ' | BAB: ' + p.babMandiri) +
-          rowHtml('Tidur Malam & Siang', 'Malam: ' + p.tidurMalamJam + '–' + p.bangunPagiJam + ' (' + p.kualitasTidurMalam + ') | Siang: ' + p.tidurSiangJam + ' (' + p.frekuensiTidurSiang + ')') +
-          rowHtml('Kebiasaan Tidur Lain', 'Mengompol: ' + p.kencingTidur + ' | Mulut: ' + p.mulutTidur + ' | Catatan: ' + p.catatanTidur) +
-          rowHtml('Kandungan & Perkembangan 12 Bln', 'Kandungan: ' + p.kondisiKandungan + ' | 12 Bulan Pertama: ' + p.perkembangan12Bln) +
-          rowHtml('Pemberian ASI & Susu', 'Disusui: ' + p.disusuiOleh + ' (' + p.lamaAsi + ') | Susu: ' + p.jenisSusu) +
-          rowHtml('Makanan >6 Bln & Kelainan Tubuh', 'MPASI: ' + p.makananTambahan + ' | Kelainan: ' + p.kelainanTubuh) +
-          rowHtml('Bakat & Penyakit Keras', 'Bakat: ' + p.bakatAnak + ' | Penyakit keras: ' + p.penyakitKeras) +
-          rowHtml('Imunisasi / Vaksin', p.imunisasi) +
-        '</table>' +
-        diseaseTableHtml +
-      '</div>' +
-
-      '<div class="print-page-break print-statement-block">' +
-        kopHtml +
-        '<div class="print-doc-heading">' +
-          '<p class="print-doc-title">SURAT PERNYATAAN ORANG TUA / WALI</p>' +
-        '</div>' +
-        '<p>Yang bertanda tangan di bawah ini:</p>' +
-        '<table class="print-table">' +
-          rowHtml('Nama Orang Tua / Wali', p.statement.signerName) +
-          rowHtml('Pekerjaan Orang Tua / Wali', p.statement.signerJob) +
-          rowHtml('Alamat Orang Tua / Wali', p.statement.signerAddress) +
-          rowHtml('Telepon / HP Orang Tua / Wali', p.statement.signerTelp) +
-          rowHtml('Agama / Jenis Kelamin Anak', p.statement.agama + ' / ' + p.statement.gender) +
-          rowHtml('Diterima di Kelas', p.statement.groupShort + ' (' + p.programKelas + ')') +
-          rowHtml('Hubungan dengan Calon Peserta Didik', p.statement.relation) +
-        '</table>' +
-        '<div style="margin-top:12px;">' +
-          '<p style="text-align:center;font-weight:700;margin:10px 0;">MENYATAKAN</p>' +
-          '<p>Bahwa saya selaku orang tua/wali peserta didik yang bernama <strong>' + escapeHtml(p.namaAnak) + '</strong> Kelas <strong>' + escapeHtml(p.kelompokShort) + "</strong> BA 'Aisyiyah Pacitan.</p>" +
-          '<p style="margin-top:6px;">Menyatakan dengan sesungguhnya:</p>' +
-          '<ol style="padding-left:20px;margin:6px 0;">' +
-            '<li>Bersedia membimbing dan mengawasi peserta didik tersebut di atas untuk menaati tata tertib Madrasah.</li>' +
-            '<li>Tidak keberatan peserta didik di atas menerima sanksi sesuai dengan ketentuan Madrasah.</li>' +
-          '</ol>' +
-          '<p style="margin-top:8px;">Demikian surat pernyataan ini saya buat dengan sebenarnya serta penuh rasa tanggung jawab.</p>' +
-        '</div>' +
-        '<div class="print-sign-grid">' +
-          '<div class="print-sign-box">' +
-            '<p>Mengetahui,</p>' +
-            "<p>Kepala BA 'Aisyiyah Pacitan</p>" +
-            '<div class="print-sign-space"></div>' +
-            '<p style="font-weight:700;text-decoration:underline;margin:0;">ENDAH KURNIA DEWI, S.Pd</p>' +
-            '<p style="margin:2px 0 0;">NBA. 0218.7508.34031</p>' +
-          '</div>' +
-          '<div class="print-sign-box">' +
-            '<p>Pacitan, ' + escapeHtml(p.submittedDateText) + '</p>' +
-            '<p>Yang Membuat Pernyataan Orang Tua/Wali</p>' +
-            '<div class="print-sign-space"></div>' +
-            '<p style="font-weight:700;margin:0;">( ' + escapeHtml(p.statement.signerName) + ' )</p>' +
-          '</div>' +
-        '</div>' +
       '</div>';
 
     printSheetEl.innerHTML = html;
@@ -1767,10 +1387,6 @@
 
   // CSV Export (UTF-8 BOM)
   function downloadCsv(p) {
-    var diseaseSummary = p.riwayatPenyakit.map(function (r) {
-      return [r.jenis, r.waktu, r.lama].filter(Boolean).join(' / ');
-    }).join('; ') || '-';
-
     var rows = [
       ['Kode Referensi', p.regCode],
       ['Tanggal Pendaftaran', p.submittedDateText],
@@ -1794,19 +1410,8 @@
       ['TTL / Pendidikan / Pekerjaan / Telp Ibu', p.ttlIbu + ' | ' + p.pendidikanIbu + ' | ' + p.pekerjaanIbu + ' | ' + p.telpIbu],
       ['Penghasilan Sebulan', p.penghasilanSebulan],
       ['Email Orang Tua', p.emailOrtu],
-      ['Status Rumah & Penghuni', p.statusRumah + ' (Total: ' + p.penghuniTotal + ', Dewasa: ' + p.penghuniDewasa + ', Anak: ' + p.penghuniAnak + ')'],
-      ['Tempat Bermain & Pergaulan Sebaya', p.tempatBermain + ' | ' + p.pergaulanSebaya],
-      ['Nafsu Makan', 'Pagi: ' + p.makanPagi + ', Siang: ' + p.makanSiang + ', Sore: ' + p.makanSore + ', Sela: ' + p.makanSela],
-      ['Hubungan Keluarga', 'Ayah: ' + p.hubunganAyah + ', Ibu: ' + p.hubunganIbu + ', Saudara: ' + p.hubunganSaudara],
-      ['Kemandirian Toilet', 'BAK: ' + p.bakMandiri + ', BAB: ' + p.babMandiri],
-      ['Pola Tidur', 'Malam: ' + p.tidurMalamJam + '-' + p.bangunPagiJam + ' (' + p.kualitasTidurMalam + '), Siang: ' + p.tidurSiangJam + ' (' + p.frekuensiTidurSiang + '), Ngompol: ' + p.kencingTidur + ', Mulut: ' + p.mulutTidur + ', Catatan: ' + p.catatanTidur],
-      ['Kesehatan & Kandungan', 'Kandungan: ' + p.kondisiKandungan + ' | 12 Bln: ' + p.perkembangan12Bln + ' | ASI: ' + p.disusuiOleh + ' (' + p.lamaAsi + ') | Susu: ' + p.jenisSusu],
-      ['MPASI, Kelainan, Bakat, Penyakit Keras', p.makananTambahan + ' | Kelainan: ' + p.kelainanTubuh + ' | Bakat: ' + p.bakatAnak + ' | Penyakit Keras: ' + p.penyakitKeras],
-      ['Riwayat Penyakit', diseaseSummary],
-      ['Imunisasi', p.imunisasi],
       ['Skema & Saluran Pembayaran', p.rencanaBayar + ' - ' + p.saluranBayar],
       ['Berkas Dilampirkan', p.dokumenList],
-      ['Penanda Tangan Surat Pernyataan', p.statement.signerName + ' (' + p.statement.relation + ')'],
     ];
 
     function csvCell(v) {
@@ -1834,13 +1439,14 @@
 
   // 4. Confirmation Modal Management
   var modal = document.getElementById('ppdb-modal');
-  var modalCloseBtn = document.getElementById('ppdb-modal-close');
-  var modalDoneBtn = document.getElementById('ppdb-modal-done');
-  var modalPrintBtn = document.getElementById('ppdb-print-btn');
-  var modalCsvBtn = document.getElementById('ppdb-download-csv-btn');
-  var modalWaBtn = document.getElementById('ppdb-modal-wa');
+  var modalClose = document.getElementById('ppdb-modal-close');
+  var modalDone = document.getElementById('ppdb-modal-done');
   var modalCode = document.getElementById('ppdb-modal-code');
   var modalSummary = document.getElementById('ppdb-modal-summary');
+  var modalWaBtn = document.getElementById('ppdb-modal-wa');
+  var modalPrintBtn = document.getElementById('ppdb-print-btn');
+  var modalCsvBtn = document.getElementById('ppdb-download-csv-btn');
+  var previousFocus = null;
 
   function getFocusableInModal() {
     if (!modal) return [];
@@ -1851,74 +1457,74 @@
 
   function openModal() {
     if (!modal) return;
+    previousFocus = document.activeElement;
     modal.hidden = false;
     document.body.style.overflow = 'hidden';
-    if (modalCloseBtn) modalCloseBtn.focus();
+    if (modalClose) modalClose.focus();
   }
 
   function closeModal() {
     if (!modal || modal.hidden) return;
     modal.hidden = true;
     document.body.style.overflow = '';
-    if (submitBtn && !submitBtn.hidden) submitBtn.focus();
+    if (previousFocus && typeof previousFocus.focus === 'function') {
+      previousFocus.focus();
+    }
   }
 
+  if (modalClose) modalClose.addEventListener('click', closeModal);
+  if (modalDone) modalDone.addEventListener('click', closeModal);
   if (modal) {
-    if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
-    if (modalDoneBtn) modalDoneBtn.addEventListener('click', closeModal);
-    if (modalPrintBtn) {
-      modalPrintBtn.addEventListener('click', function () {
-        if (lastSubmittedPayload) {
-          renderPrintSheet(lastSubmittedPayload);
-        }
-        window.print();
-      });
-    }
-    if (modalCsvBtn) {
-      modalCsvBtn.addEventListener('click', function () {
-        if (lastSubmittedPayload) {
-          downloadCsv(lastSubmittedPayload);
-        }
-      });
-    }
-
     modal.addEventListener('click', function (e) {
       if (e.target === modal) closeModal();
     });
+  }
 
-    document.addEventListener('keydown', function (e) {
-      if (modal.hidden) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeModal();
-        return;
-      }
-      if (e.key === 'Tab') {
-        var focusables = getFocusableInModal();
-        if (focusables.length === 0) return;
-        var first = focusables[0];
-        var last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+  if (modalPrintBtn) {
+    modalPrintBtn.addEventListener('click', function () {
+      if (!lastSubmittedPayload) return;
+      renderPrintSheet(lastSubmittedPayload);
+      window.print();
     });
   }
 
+  if (modalCsvBtn) {
+    modalCsvBtn.addEventListener('click', function () {
+      if (!lastSubmittedPayload) return;
+      downloadCsv(lastSubmittedPayload);
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!modal || modal.hidden) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+    } else if (e.key === 'Tab') {
+      var focusables = getFocusableInModal();
+      if (focusables.length === 0) return;
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   function addSummaryRow(label, value) {
+    if (!modalSummary) return;
+    var row = document.createElement('div');
+    row.className = 'py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-sm';
     var dt = document.createElement('dt');
-    dt.className = 'text-xs font-medium text-muted shrink-0';
+    dt.className = 'text-muted font-medium';
     dt.textContent = label;
     var dd = document.createElement('dd');
-    dd.className = 'text-sm font-semibold text-ink sm:text-right';
+    dd.className = 'font-semibold text-ink sm:text-right';
     dd.textContent = value;
-
-    var row = document.createElement('div');
-    row.className = 'flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 py-2 border-b border-sage-100 last:border-b-0';
     row.appendChild(dt);
     row.appendChild(dd);
     modalSummary.appendChild(row);
@@ -1929,47 +1535,14 @@
     return v === '' ? null : v;
   }
 
-  function nullableRadio(name) {
-    var v = radioVal(name);
-    return v === '' ? null : v;
-  }
-
   function nullableInt(id) {
-    var raw = val(id);
-    if (raw === '') return null;
-    var parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : raw;
+    var v = val(id);
+    if (v === '') return null;
+    var n = parseInt(v, 10);
+    return isNaN(n) ? null : n;
   }
 
   function collectApiPayload(uploadedDocs) {
-    var imunisasiChecked = [];
-    form.querySelectorAll('input[name="imunisasi"]:checked').forEach(function (c) {
-      imunisasiChecked.push(c.value);
-    });
-
-    var signerChoice = radioVal('penandatangan_pernyataan');
-    var waliPayload = null;
-    if (signerChoice === 'Wali Lainnya') {
-      waliPayload = {
-        relationStatus: val('wali-hubungan'),
-        fullName: val('wali-nama'),
-        occupation: val('wali-pekerjaan'),
-        phone: val('wali-telp'),
-      };
-    }
-
-    var riwayatPenyakit = getDiseaseRows()
-      .filter(function (row) {
-        return Boolean(row.jenis);
-      })
-      .map(function (row) {
-        return {
-          jenisPenyakit: row.jenis,
-          waktuMenderita: row.waktu || null,
-          lamaMenderita: row.lama || null,
-        };
-      });
-
     var consentEl = document.getElementById('persetujuan');
 
     return {
@@ -1983,7 +1556,7 @@
       emailOrtu: nullableText('email-ortu'),
       rencanaBayar: radioVal('rencana_bayar'),
       saluranBayar: radioVal('saluran_bayar'),
-      penandatanganPernyataan: signerChoice,
+      penandatanganPernyataan: null,
       persetujuan: Boolean(consentEl && consentEl.checked),
       anak: {
         namaAnak: val('nama-anak'),
@@ -2025,52 +1598,14 @@
         occupation: val('pekerjaan-ibu'),
         phone: val('telp-ibu'),
       },
-      wali: waliPayload,
-      keluargaKesehatan: {
-        statusRumah: nullableRadio('status_rumah'),
-        penghuniTotal: nullableInt('penghuni-total'),
-        penghuniDewasa: nullableInt('penghuni-dewasa'),
-        penghuniAnak: nullableInt('penghuni-anak'),
-        tempatBermain: nullableRadio('tempat_bermain'),
-        pergaulanSebaya: nullableRadio('pergaulan_sebaya'),
-        makanPagi: nullableRadio('makan_pagi'),
-        makanSiang: nullableRadio('makan_siang'),
-        makanSore: nullableRadio('makan_sore'),
-        makanSela: nullableRadio('makan_sela'),
-        hubunganAyah: nullableRadio('hubungan_ayah'),
-        hubunganIbu: nullableRadio('hubungan_ibu'),
-        hubunganSaudara: nullableRadio('hubungan_saudara'),
-        bakMandiri: nullableRadio('bak_mandiri'),
-        babMandiri: nullableRadio('bab_mandiri'),
-        tidurMalamJam: nullableText('tidur-malam-jam'),
-        bangunPagiJam: nullableText('bangun-pagi-jam'),
-        tidurSiangMulai: nullableText('tidur-siang-mulai'),
-        tidurSiangSelesai: nullableText('tidur-siang-selesai'),
-        kualitasTidurMalam: nullableRadio('kualitas_tidur_malam'),
-        frekuensiTidurSiang: nullableRadio('frekuensi_tidur_siang'),
-        kencingTidur: nullableRadio('kencing_tidur'),
-        mulutTidur: nullableRadio('mulut_tidur'),
-        catatanTidur: nullableText('catatan-tidur'),
-        kondisiKandungan: nullableRadio('kondisi_kandungan'),
-        ketKandungan: nullableText('ket-kandungan'),
-        perkembangan12bln: nullableRadio('perkembangan_12bln'),
-        ketPerkembangan: nullableText('ket-perkembangan'),
-        disusuiOleh: nullableRadio('disusui_oleh'),
-        lamaAsi: nullableInt('lama-asi'),
-        jenisSusu: nullableRadio('jenis_susu'),
-        makananTambahan: nullableText('makanan-tambahan'),
-        kelainanTubuh: nullableText('kelainan-tubuh'),
-        bakatAnak: nullableText('bakat-anak'),
-        penyakitKeras: nullableText('penyakit-keras'),
-        imunisasi: imunisasiChecked,
-        imunisasiLainnya: nullableText('imunisasi-lainnya'),
-      },
-      riwayatPenyakit: riwayatPenyakit,
+      wali: null,
+      keluargaKesehatan: {},
+      riwayatPenyakit: [],
       documents: {
         akta: uploadedDocs.akta,
         kk: uploadedDocs.kk,
-        foto: uploadedDocs.foto || null,
-        buktiBayar: uploadedDocs.buktiBayar || null,
+        foto: null,
+        buktiBayar: uploadedDocs.buktiBayar,
       },
     };
   }
@@ -2083,8 +1618,8 @@
     ukuranBatik: { inputId: 'ukuran-batik', errId: 'err-ukuran-batik' },
     ukuranOlga: { inputId: 'ukuran-olga', errId: 'err-ukuran-olga' },
     emailOrtu: { inputId: 'email-ortu', errId: 'err-email-ortu' },
-    rencanaBayar: { radioName: 'rencana_bayar', errId: 'err-rencana-bayar' },
-    saluranBayar: { radioName: 'saluran_bayar', errId: 'err-saluran-bayar' },
+    rencanaBayar: { radioName: 'rencana_bayar', errId: 'err-rencana-bayar', stage: 1 },
+    saluranBayar: { radioName: 'saluran_bayar', errId: 'err-saluran-bayar', stage: 1 },
     persetujuan: { inputId: 'persetujuan', errId: 'err-persetujuan' },
     'anak.namaAnak': { inputId: 'nama-anak', errId: 'err-nama-anak' },
     'anak.namaPanggilan': { inputId: 'nama-panggilan' },
@@ -2120,36 +1655,24 @@
     'ibu.education': { inputId: 'pendidikan-ibu', errId: 'err-pendidikan-ibu' },
     'ibu.occupation': { inputId: 'pekerjaan-ibu', errId: 'err-pekerjaan-ibu' },
     'ibu.phone': { inputId: 'telp-ibu', errId: 'err-telp-ibu' },
-    wali: { inputId: 'wali-nama', errId: 'err-wali-nama' },
-    'wali.fullName': { inputId: 'wali-nama', errId: 'err-wali-nama' },
-    'wali.relationStatus': { inputId: 'wali-hubungan', errId: 'err-wali-hubungan' },
-    'wali.occupation': { inputId: 'wali-pekerjaan', errId: 'err-wali-pekerjaan' },
-    'wali.phone': { inputId: 'wali-telp', errId: 'err-wali-telp' },
-    'keluargaKesehatan.penghuniTotal': { inputId: 'penghuni-total' },
-    'keluargaKesehatan.penghuniDewasa': { inputId: 'penghuni-dewasa' },
-    'keluargaKesehatan.penghuniAnak': { inputId: 'penghuni-anak' },
-    'keluargaKesehatan.lamaAsi': { inputId: 'lama-asi' },
     documents: { inputId: 'doc-akta', errId: 'err-doc-akta', isDropzone: true },
     'documents.akta': { inputId: 'doc-akta', errId: 'err-doc-akta', isDropzone: true },
     'documents.kk': { inputId: 'doc-kk', errId: 'err-doc-kk', isDropzone: true },
-    'documents.foto': { inputId: 'doc-foto', errId: 'err-doc-foto', isDropzone: true },
-    'documents.buktiBayar': { inputId: 'doc-bukti-bayar', errId: 'err-doc-bukti-bayar', isDropzone: true },
+    'documents.buktiBayar': { inputId: 'doc-bukti-bayar', errId: 'err-doc-bukti-bayar', isDropzone: true, stage: 1 },
   };
 
   function resolveFieldDescriptor(fieldPath) {
     if (!fieldPath) return null;
-    if (BACKEND_FIELD_MAP[fieldPath]) {
-      return BACKEND_FIELD_MAP[fieldPath];
-    }
+    if (BACKEND_FIELD_MAP[fieldPath]) return BACKEND_FIELD_MAP[fieldPath];
     if (fieldPath.indexOf('documents.akta.') === 0) return BACKEND_FIELD_MAP['documents.akta'];
     if (fieldPath.indexOf('documents.kk.') === 0) return BACKEND_FIELD_MAP['documents.kk'];
-    if (fieldPath.indexOf('documents.foto.') === 0) return BACKEND_FIELD_MAP['documents.foto'];
     if (fieldPath.indexOf('documents.buktiBayar.') === 0) return BACKEND_FIELD_MAP['documents.buktiBayar'];
     return null;
   }
 
   function applyBackendErrors(err, activeSlot) {
     var firstFocusTarget = null;
+    var needsStage1 = false;
     var assignedErrIds = {};
 
     if (activeSlot && activeSlot.inputEl) {
@@ -2161,6 +1684,7 @@
         (err && err.message) || 'Gagal mengunggah berkas persyaratan.',
         slotDropzone
       );
+      if (activeSlot.key === 'bukti_bayar') needsStage1 = true;
       firstFocusTarget = activeSlot.inputEl;
     }
 
@@ -2178,28 +1702,22 @@
         var errEl = desc.errId ? document.getElementById(desc.errId) : null;
         var dropzone = desc.isDropzone && targetEl ? targetEl.closest('[data-dropzone]') : null;
 
-        if (desc.errId && assignedErrIds[desc.errId]) {
-          return;
-        }
-        if (desc.errId) {
-          assignedErrIds[desc.errId] = true;
-        }
+        if (desc.errId && assignedErrIds[desc.errId]) return;
+        if (desc.errId) assignedErrIds[desc.errId] = true;
+        if (desc.stage === 1) needsStage1 = true;
 
         setFieldError(targetEl, errEl, item.message || err.message, dropzone);
-        if (!firstFocusTarget && targetEl) {
-          firstFocusTarget = targetEl;
-        }
+        if (!firstFocusTarget && targetEl) firstFocusTarget = targetEl;
       });
     }
 
     if (err && err.status === 409 && typeof err.message === 'string') {
       if (/nik/i.test(err.message)) {
         var nikEl = document.getElementById('nik-anak');
-        var nikErrEl = document.getElementById('err-nik-anak');
-        setFieldError(nikEl, nikErrEl, err.message);
+        setFieldError(nikEl, document.getElementById('err-nik-anak'), err.message);
         if (!firstFocusTarget && nikEl) firstFocusTarget = nikEl;
       }
-      if (/berkas|dokumen/i.test(err.message)) {
+      if (/berkas|dokumen|bukti/i.test(err.message)) {
         clearAllDocCache();
       }
     }
@@ -2210,6 +1728,11 @@
         (err.status === 400 && /kedaluwarsa|tidak ditemukan/i.test(err.message || '')))
     ) {
       clearAllDocCache();
+    }
+
+    if (needsStage1) {
+      showStage1(true);
+      updateGateUI(mainProofPicker.hasFile());
     }
 
     if (firstFocusTarget) {
@@ -2225,11 +1748,24 @@
     e.preventDefault();
     if (isSubmitting) return;
 
-    var firstInvalid = validateForm();
+    // Hard gate: cannot proceed without valid uploaded payment proof
+    if (!paymentGateUnlocked || !mainProofPicker.hasFile()) {
+      showStage1(true);
+      mainProofPicker.validate(true);
+      updateGateUI(mainProofPicker.hasFile());
+      var proofInput = document.getElementById('doc-bukti-bayar');
+      if (proofInput) proofInput.focus();
+      toast('Unggah bukti pembayaran transfer terlebih dahulu di Tahap 1 sebelum mengirim pendaftaran.', 'warning');
+      return;
+    }
 
+    var firstInvalid = validateStage2Form();
     if (firstInvalid) {
       firstInvalid.focus();
-      firstInvalid.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      firstInvalid.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center',
+      });
       toast('Mohon lengkapi bagian formulir yang bertanda merah terlebih dahulu.', 'warning');
       return;
     }
@@ -2241,7 +1777,6 @@
 
     var aktaInput = document.getElementById('doc-akta');
     var kkInput = document.getElementById('doc-kk');
-    var fotoInput = document.getElementById('doc-foto');
 
     var uploadSlots = [
       {
@@ -2258,17 +1793,6 @@
       },
     ];
 
-    if (fotoInput && fotoInput.files && fotoInput.files[0]) {
-      uploadSlots.push({
-        key: 'foto',
-        inputEl: fotoInput,
-        errId: 'err-doc-foto',
-        file: fotoInput.files[0],
-      });
-    } else {
-      clearDocCacheSlot('foto');
-    }
-
     var origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
     isSubmitting = true;
     if (submitBtn) {
@@ -2280,16 +1804,24 @@
       var uploadedDocs = {
         akta: null,
         kk: null,
-        foto: null,
         buktiBayar: null,
       };
-      var totalFiles = uploadSlots.length;
 
-      for (var i = 0; i < totalFiles; i += 1) {
+      activeSlot = {
+        key: 'bukti_bayar',
+        inputEl: document.getElementById('doc-bukti-bayar'),
+        errId: 'err-doc-bukti-bayar',
+      };
+      if (submitBtn) {
+        submitBtn.textContent = 'Memastikan bukti pembayaran...';
+      }
+      uploadedDocs.buktiBayar = await mainProofPicker.ensureUploaded();
+
+      for (var i = 0; i < uploadSlots.length; i += 1) {
         var slot = uploadSlots[i];
         activeSlot = slot;
         if (submitBtn) {
-          submitBtn.textContent = 'Mengunggah berkas (' + (i + 1) + '/' + totalFiles + ')...';
+          submitBtn.textContent = 'Mengunggah berkas (' + (i + 1) + '/' + uploadSlots.length + ')...';
         }
 
         var sig = getFileSignature(slot.file);
@@ -2315,18 +1847,6 @@
         }
       }
 
-      if (mainProofPicker && mainProofPicker.hasFile()) {
-        activeSlot = {
-          key: 'bukti_bayar',
-          inputEl: document.getElementById('doc-bukti-bayar'),
-          errId: 'err-doc-bukti-bayar',
-        };
-        if (submitBtn) {
-          submitBtn.textContent = 'Mengunggah bukti pembayaran...';
-        }
-        uploadedDocs.buktiBayar = await mainProofPicker.ensureUploaded();
-      }
-
       activeSlot = null;
       if (submitBtn) {
         submitBtn.textContent = 'Menyimpan pendaftaran...';
@@ -2347,7 +1867,6 @@
         addSummaryRow('Kelompok & Program', payload.kelompokShort + ' - ' + payload.programKelas);
         addSummaryRow('Ukuran Seragam (3 Stel)', payload.ukuranSeragamSummary);
         addSummaryRow('Orang Tua / Wali', payload.namaAyah + ' & ' + payload.namaIbu);
-        addSummaryRow('Penanda Tangan Pernyataan', payload.statement.signerName + ' (' + payload.statement.relation + ')');
         addSummaryRow('Nomor WhatsApp', payload.noWa);
         addSummaryRow('Skema & Saluran Bayar', payload.rencanaBayar + ' (' + payload.saluranBayar + ')');
         addSummaryRow('Dokumen Terlampir', payload.dokumenList);
@@ -2362,26 +1881,19 @@
           'Kelompok & Program: ' + payload.kelompokShort + ' / ' + payload.programKelas + '\n' +
           'Ukuran Seragam: ' + payload.ukuranSeragamSummary + '\n' +
           'Orang Tua: ' + payload.namaAyah + ' & ' + payload.namaIbu + '\n' +
-          'Pembayaran: ' + payload.rencanaBayar + ' via ' + payload.saluranBayar + '\n' +
-          'Saya siap melampirkan PDF Formulir Resmi, Surat Pernyataan, serta berkas Akta & KK.';
+          'Pembayaran: ' + payload.rencanaBayar + ' via ' + payload.saluranBayar + ' (bukti transfer sudah diunggah di website).';
         modalWaBtn.setAttribute(
           'href',
           'https://wa.me/' + window.SCHOOL_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(waMsg)
         );
       }
 
-      if (!uploadedDocs.buktiBayar) {
-        if (proofRegCodeInput) proofRegCodeInput.value = regCode;
-        if (proofPhoneInput) proofPhoneInput.value = payload.noWa;
-      }
-
       clearDraft();
       clearAllDocCache();
-      if (mainProofPicker) mainProofPicker.clearCache();
       if (draftStatusEl) {
         draftStatusEl.textContent = 'Pendaftaran terkirim (' + regCode + '). Draft browser dibersihkan.';
       }
-      toast('Pendaftaran berhasil disimpan dengan kode ' + regCode + '.', 'success');
+      toast('Pendaftaran dan bukti pembayaran berhasil disimpan dengan kode ' + regCode + '.', 'success');
       openModal();
     } catch (err) {
       applyBackendErrors(err, activeSlot);
@@ -2391,9 +1903,7 @@
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = origBtnHtml;
-        if (window.lucide && typeof window.lucide.createIcons === 'function') {
-          window.lucide.createIcons({ nodes: [submitBtn] });
-        }
+        refreshIcons(submitBtn);
       }
     }
   });
@@ -2402,6 +1912,9 @@
     clearDraft();
     clearAllDocCache();
     if (mainProofPicker) mainProofPicker.clear();
+    showStage1(true);
+    updateGateUI(false);
+
     setTimeout(function () {
       form.querySelectorAll('[aria-invalid]').forEach(function (el) {
         el.removeAttribute('aria-invalid');
@@ -2419,17 +1932,9 @@
           pv.hidden = true;
         }
       });
-      if (diseaseListEl) {
-        diseaseListEl.innerHTML = '';
-        diseaseListEl.appendChild(createDiseaseRow());
-        if (window.lucide && typeof window.lucide.createIcons === 'function') {
-          window.lucide.createIcons({ nodes: [diseaseListEl] });
-        }
-      }
       if (ageHint) ageHint.textContent = 'Patokan usia dihitung per 1 Juli 2026.';
       if (draftStatusEl) draftStatusEl.textContent = 'Pengisian tersimpan otomatis sebagai draft di browser ini.';
       updateKartuPendaftaran();
-      updateStatementPreview();
     }, 0);
   }
 
@@ -2437,13 +1942,48 @@
 
   if (clearDraftBtn) {
     clearDraftBtn.addEventListener('click', function () {
-      form.reset();
-      toast('Draft dan isian formulir berhasil direset.', 'info');
+      clearDraft();
+      if (stage2El) {
+        stage2El.querySelectorAll('input, select, textarea').forEach(function (el) {
+          if (el.type === 'file') {
+            el.value = '';
+          } else if (el.type === 'checkbox') {
+            el.checked = false;
+          } else if (el.type === 'radio') {
+            el.checked = el.defaultChecked;
+          } else if (el.tagName === 'SELECT') {
+            el.selectedIndex = 0;
+          } else {
+            el.value = el.defaultValue || '';
+          }
+          el.removeAttribute('aria-invalid');
+          el.classList.remove('is-error');
+        });
+        stage2El.querySelectorAll('.form-error').forEach(function (err) {
+          err.textContent = '';
+          err.hidden = true;
+        });
+        stage2El.querySelectorAll('[data-dropzone]').forEach(function (dz) {
+          dz.classList.remove('has-file', 'is-error');
+          var pv = dz.querySelector('[data-file-preview]');
+          if (pv) {
+            pv.innerHTML = '';
+            pv.hidden = true;
+          }
+        });
+      }
+      uploadedDocCache.akta = null;
+      uploadedDocCache.kk = null;
+      if (ageHint) ageHint.textContent = 'Patokan usia dihitung per 1 Juli 2026.';
+      if (draftStatusEl) draftStatusEl.textContent = 'Draft isian formulir berhasil dibersihkan.';
+      updateKartuPendaftaran();
+      toast('Draft isian formulir berhasil dibersihkan.', 'info');
     });
   }
 
-  // Restore Draft & Initial Live Sync
+  // Initial state: Stage 1 locked until valid payment proof uploaded; restore saved field draft silently
   restoreDraft();
   updateKartuPendaftaran();
-  updateStatementPreview();
+  showStage1(true);
+  updateGateUI(false);
 })();

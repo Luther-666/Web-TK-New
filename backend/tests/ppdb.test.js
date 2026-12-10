@@ -315,12 +315,15 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
   it('3. Review Focus #1: rejects wrong uploadToken (403), cross-type doc slot (400), missing doc (400), duplicate slot ID (400) with atomic rollback', async () => {
     const aktaRes = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
+    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
     const akta = aktaRes.body.data;
     const kk = kkRes.body.data;
+    const bukti = buktiRes.body.data;
 
     const wrongTokenPayload = buildValidRegistrationPayload({
       akta: { id: akta.id, uploadToken: '0'.repeat(64) },
-      kk: { id: kk.id, uploadToken: kk.uploadToken }
+      kk: { id: kk.id, uploadToken: kk.uploadToken },
+      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
     });
     const wrongTokenRes = await request(app)
       .post('/api/ppdb/registrations')
@@ -330,7 +333,8 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const crossTypePayload = buildValidRegistrationPayload({
       akta: { id: kk.id, uploadToken: kk.uploadToken },
-      kk: { id: akta.id, uploadToken: akta.uploadToken }
+      kk: { id: akta.id, uploadToken: akta.uploadToken },
+      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
     });
     const crossTypeRes = await request(app)
       .post('/api/ppdb/registrations')
@@ -340,7 +344,8 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const missingDocPayload = buildValidRegistrationPayload({
       akta: { id: '11111111-1111-4111-8111-111111111111', uploadToken: akta.uploadToken },
-      kk: { id: kk.id, uploadToken: kk.uploadToken }
+      kk: { id: kk.id, uploadToken: kk.uploadToken },
+      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
     });
     const missingDocRes = await request(app)
       .post('/api/ppdb/registrations')
@@ -349,7 +354,8 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const dupSlotPayload = buildValidRegistrationPayload({
       akta: { id: akta.id, uploadToken: akta.uploadToken },
-      kk: { id: akta.id, uploadToken: akta.uploadToken }
+      kk: { id: akta.id, uploadToken: akta.uploadToken },
+      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
     });
     const dupSlotRes = await request(app)
       .post('/api/ppdb/registrations')
@@ -359,7 +365,8 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const missingWaliPayload = buildValidRegistrationPayload(
       {
         akta: { id: akta.id, uploadToken: akta.uploadToken },
-        kk: { id: kk.id, uploadToken: kk.uploadToken }
+        kk: { id: kk.id, uploadToken: kk.uploadToken },
+        buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
       },
       {
         penandatanganPernyataan: 'Wali Lainnya',
@@ -391,12 +398,14 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const aktaRes = await uploadDoc('akta', createPdfBuffer('AktaValid'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
     const fotoRes = await uploadDoc('foto', createJpegBuffer(), 'foto.jpg', 'image/jpeg');
+    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const payload = buildValidRegistrationPayload(
       {
         akta: { id: aktaRes.body.data.id, uploadToken: aktaRes.body.data.uploadToken },
         kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken },
-        foto: { id: fotoRes.body.data.id, uploadToken: fotoRes.body.data.uploadToken }
+        foto: { id: fotoRes.body.data.id, uploadToken: fotoRes.body.data.uploadToken },
+        buktiBayar: { id: buktiRes.body.data.id, uploadToken: buktiRes.body.data.uploadToken }
       },
       {
         penandatanganPernyataan: 'Wali Lainnya',
@@ -457,16 +466,18 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
       'SELECT id, registration_id FROM ppdb_documents WHERE registration_id = $1',
       [regId]
     );
-    expect(docsDb.rows).toHaveLength(3);
+    expect(docsDb.rows).toHaveLength(4);
   });
 
   it('5. Review Focus #1 (reuse): rejects re-submission with already-claimed documents (409 Conflict)', async () => {
     const aktaRes = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
+    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const docs = {
       akta: { id: aktaRes.body.data.id, uploadToken: aktaRes.body.data.uploadToken },
-      kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken }
+      kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken },
+      buktiBayar: { id: buktiRes.body.data.id, uploadToken: buktiRes.body.data.uploadToken }
     };
 
     const firstRes = await request(app)
@@ -514,9 +525,11 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const uploadPair = async (label) => {
       const a = await uploadDoc('akta', createPdfBuffer(label), `akta-${label}.pdf`, 'application/pdf');
       const k = await uploadDoc('kk', createPngBuffer(), `kk-${label}.png`, 'image/png');
+      const b = await uploadDoc('bukti_bayar', createPngBuffer(), `bukti-${label}.png`, 'image/png');
       return {
         akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
+        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
       };
     };
 
@@ -560,7 +573,7 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(listRes.body.data).toHaveLength(2);
     expect(listRes.body.data[0].namaAnak).toBe('Aisyah Putri 100%');
     expect(listRes.body.data[0].hasDuplicateNik).toBe(true);
-    expect(listRes.body.data[0].documentCount).toBe(2);
+    expect(listRes.body.data[0].documentCount).toBe(3);
     expect(listRes.body.data[1].namaAnak).toBe('Bilal Hakim');
     expect(listRes.body.data[1].hasDuplicateNik).toBe(true);
     expect(listRes.body.meta).toEqual({
@@ -614,11 +627,13 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const a = await uploadDoc('akta', createPdfBuffer('DetailAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
+    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const created = await request(app).post('/api/ppdb/registrations').send(
       buildValidRegistrationPayload({
         akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
+        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
       })
     );
     const regId = created.body.data.id;
@@ -650,7 +665,7 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
       imunisasi: ['BCG', 'Polio', 'DPT-HB-Hib']
     });
     expect(detailRes.body.data.diseaseHistories).toHaveLength(1);
-    expect(detailRes.body.data.documents).toHaveLength(2);
+    expect(detailRes.body.data.documents).toHaveLength(3);
     for (const doc of detailRes.body.data.documents) {
       expect(doc.file_data).toBeUndefined();
       expect(doc.fileData).toBeUndefined();
@@ -750,9 +765,11 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const uploadPair = async (label) => {
       const a = await uploadDoc('akta', createPdfBuffer(label), `akta-${label}.pdf`, 'application/pdf');
       const k = await uploadDoc('kk', createPngBuffer(), `kk-${label}.png`, 'image/png');
+      const b = await uploadDoc('bukti_bayar', createPngBuffer(), `bukti-${label}.png`, 'image/png');
       return {
         akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
+        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
       };
     };
 
@@ -830,12 +847,14 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const a = await uploadDoc('akta', createPdfBuffer('CsvAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
+    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const regRes = await request(app).post('/api/ppdb/registrations').send(
       buildValidRegistrationPayload(
         {
           akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
+          buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
         },
         {
           anak: {
@@ -879,13 +898,15 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const a = await uploadDoc('akta', createPdfBuffer('DelAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
     const f = await uploadDoc('foto', createJpegBuffer(), 'foto.jpg', 'image/jpeg');
+    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const regRes = await request(app).post('/api/ppdb/registrations').send(
       buildValidRegistrationPayload(
         {
           akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
           kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-          foto: { id: f.body.data.id, uploadToken: f.body.data.uploadToken }
+          foto: { id: f.body.data.id, uploadToken: f.body.data.uploadToken },
+          buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
         },
         {
           penandatanganPernyataan: 'Wali Lainnya',
@@ -1146,7 +1167,7 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(detailRes.body.data.documents[0].originalName).toBe('struk-bri.png');
   });
 
-  it('17. Full-form registration accepts optional documents.buktiBayar and marks hasPaymentProof true', async () => {
+  it('17. Full-form registration requires documents.buktiBayar (400 if missing) and allows omitting Surat Pernyataan, familyHealth, diseases, and pas foto', async () => {
     const admin = await createTestAdmin();
     const token = signTestToken(admin);
 
@@ -1157,12 +1178,31 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(kk.status).toBe(201);
     expect(bukti.status).toBe(201);
 
-    const payload = buildValidRegistrationPayload({
+    // Reject when buktiBayar is missing
+    const missingProofPayload = buildValidRegistrationPayload({
       akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
-      kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken },
-      foto: null,
-      buktiBayar: { id: bukti.body.data.id, uploadToken: bukti.body.data.uploadToken }
+      kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken }
     });
+    const missingProofRes = await request(app).post('/api/ppdb/registrations').send(missingProofPayload);
+    expect(missingProofRes.status).toBe(400);
+    expect(missingProofRes.body.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'documents.buktiBayar' })])
+    );
+
+    // Succeed when buktiBayar is present even without Surat Pernyataan, familyHealth, riwayatPenyakit, and foto
+    const payload = buildValidRegistrationPayload(
+      {
+        akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
+        kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken },
+        foto: null,
+        buktiBayar: { id: bukti.body.data.id, uploadToken: bukti.body.data.uploadToken }
+      },
+      {
+        penandatanganPernyataan: null,
+        keluargaKesehatan: {},
+        riwayatPenyakit: []
+      }
+    );
 
     const regRes = await request(app).post('/api/ppdb/registrations').send(payload);
     expect(regRes.status).toBe(201);
@@ -1172,6 +1212,7 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
       .get(`/api/admin/ppdb/${regRes.body.data.id}`)
       .set('Authorization', `Bearer ${token}`);
     expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.registration.penandatanganPernyataan).toBeNull();
     expect(detailRes.body.data.documents.map((d) => d.docType).sort()).toEqual([
       'akta',
       'bukti_bayar',

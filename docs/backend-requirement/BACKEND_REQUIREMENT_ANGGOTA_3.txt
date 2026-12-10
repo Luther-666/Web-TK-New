@@ -1,0 +1,573 @@
+BACKEND REQUIREMENT - ANGGOTA 3
+Proyek : Website Resmi dan REST API Bustanul Athfal 'Aisyiyah Pacitan
+Versi  : aba-pacitan-website 1.0.0 (package.json)
+Dasar  : Analisis statis kode backend, bukan rancangan fitur baru
+
+==========================================================================
+1. IDENTITAS DOKUMEN
+==========================================================================
+1.1 Nama anggota   : Anggota 3 (nama diisi oleh tim)
+1.2 Modul milik    :
+    a. PPDB (Penerimaan Peserta Didik Baru) - 9 endpoint
+    Total          : 9 endpoint (modul dengan logika paling kompleks)
+1.3 Tugas lintas modul: integrasi eksternal, job/cron/queue, notifikasi, upload file.
+1.4 Konvensi ID: FR-[MODUL]-nnn, BR-[MODUL]-nnn. Kode modul: UPLOAD, INTEG, PPDB.
+
+==========================================================================
+2. RINGKASAN TEKNIS HASIL DETEKSI
+==========================================================================
+2.1 Stack      : Node.js >= 20, Express 4, zod, multer ^2 (memoryStorage).
+2.2 Database   : PostgreSQL via pg; penguncian memakai SELECT ... FOR UPDATE dan
+                 pg_advisory_xact_lock; nomor pendaftaran dari sequence ppdb_reg_seq.
+2.3 Auth       : Endpoint publik PPDB tanpa login (dibatasi rate limiter); endpoint admin
+                 memakai JWT Bearer + peran 'admin'.
+2.4 Kriptografi: crypto.randomBytes (token unggah 32 byte hex), SHA-256 (checksum berkas
+                 dan hash token), crypto.timingSafeEqual (verifikasi token dan nomor telepon).
+                 Sumber: backend/src/services/ppdb.service.js uploadDocument;
+                 backend/src/repositories/ppdb.repository.js sha256Hex, verifyUploadToken,
+                 phonesMatchTimingSafe.
+
+==========================================================================
+3. TUGAS LINTAS MODUL ANGGOTA 3
+==========================================================================
+
+3.1 UPLOAD FILE (DUA PIPELINE)
+  Pipeline A - Dokumen PPDB (publik)
+    Sumber: backend/src/middlewares/upload.middleware.js; backend/src/routes/ppdb.routes.js
+  Pipeline B - Gambar CMS (admin)
+    Sumber: backend/src/middlewares/mediaUpload.middleware.js; backend/src/routes/media.routes.js
+    (rincian endpoint di dokumen Anggota 2, modul MEDIA)
+
+  FR-UPLOAD-001 Sistem harus menerima unggahan berkas melalui multipart/form-data dengan
+      nama field 'file', satu berkas per request, disimpan sementara di memori
+      (multer.memoryStorage) dan nama field multipart di-decode UTF-8.
+      Sumber: upload.middleware.js multerUpload (defParamCharset 'utf8', files 1);
+      mediaUpload.middleware.js multerImageUpload.
+  FR-UPLOAD-002 Sistem harus memverifikasi isi berkas berdasarkan magic bytes, bukan hanya
+      ekstensi atau MIME klien: PDF '%PDF-', JPEG FF D8 FF, PNG 89 50 4E 47 0D 0A 1A 0A,
+      WebP 'RIFF' + 'WEBP' pada offset 8.
+      Sumber: upload.middleware.js detectMimeFromMagicBytes; mediaUpload.middleware.js
+      detectImageMimeFromMagicBytes.
+  FR-UPLOAD-003 Sistem harus menolak berkas bila ekstensi, MIME klien, dan MIME hasil
+      deteksi tidak saling cocok. Sumber: upload.middleware.js verifyPpdbFileBuffer;
+      mediaUpload.middleware.js verifyImageFileBuffer.
+  FR-UPLOAD-004 Sistem harus menyanitasi nama asli berkas sebelum disimpan.
+      Sumber: upload.middleware.js sanitizeOriginalName.
+  FR-UPLOAD-005 Sistem harus menyimpan berkas tervalidasi sebagai BYTEA beserta
+      checksum SHA-256 dan ukuran. Sumber: ppdb.repository.js createUploadedDocument;
+      media.repository.js createMediaAsset.
+  FR-UPLOAD-006 Sistem harus menyajikan berkas kembali dengan header X-Content-Type-Options
+      nosniff; dokumen PPDB dengan Cache-Control 'private, no-store' dan
+      Content-Disposition aman, gambar media dengan cache publik immutable.
+      Sumber: ppdb.controller.js getAdminDocumentBinary, buildContentDisposition;
+      media.controller.js servePublicMedia.
+  BR-UPLOAD-001 Batas ukuran 2 MB (2.097.152 byte) di multer, di middleware verifikasi,
+      dan di CHECK database. Sumber: upload.middleware.js MAX_PPDB_FILE_BYTES;
+      mediaUpload.middleware.js MAX_MEDIA_IMAGE_BYTES; migrasi 001/003.
+  BR-UPLOAD-002 Format Pipeline A: PDF, JPG/JPEG, PNG, WebP. Untuk docType 'bukti_bayar'
+      hanya JPG, PNG, WebP (pesan 415 'Bukti pembayaran harus berupa foto atau gambar
+      berformat JPG, PNG, atau WebP.'); selain itu pesan 415 'Isi berkas tidak cocok
+      dengan format PDF, JPG, PNG, atau WebP yang diizinkan.'
+      Sumber: upload.middleware.js ALLOWED_MIME_TYPES, PAYMENT_PROOF_MIME_TYPES,
+      verifyPpdbFileBuffer.
+  BR-UPLOAD-003 Format Pipeline B: JPG/JPEG, PNG, WebP saja.
+      Sumber: mediaUpload.middleware.js ALLOWED_IMAGE_MIME_TYPES.
+  BR-UPLOAD-004 Pemetaan error multer: LIMIT_FILE_SIZE -> 413; error multer lain ->
+      400 'Format atau jumlah berkas unggahan tidak valid.'
+      Sumber: backend/src/middlewares/error.middleware.js errorHandler.
+  BR-UPLOAD-005 Sanitasi nama: basename saja, buang karakter kontrol (\x00-\x1f,
+      \x7f-\x9f), ganti / " \ < > | : * ? dengan '_', rapikan spasi, maks 255 karakter
+      dengan ekstensi dipertahankan, fallback 'dokumen'.
+      Sumber: upload.middleware.js sanitizeOriginalName.
+  BR-UPLOAD-006 Header Content-Disposition unduhan dokumen: nama dibersihkan dari
+      karakter kontrol dan " \ / ;, dengan fallback ASCII dan parameter filename* UTF-8
+      bila nama mengandung karakter non-ASCII. Sumber: ppdb.controller.js
+      buildContentDisposition.
+
+3.2 INTEGRASI EKSTERNAL
+  FR-INTEG-001 Satu-satunya layanan eksternal yang diakses backend adalah server
+      PostgreSQL melalui DATABASE_URL (atau DATABASE_URL_TEST pada mode test), dengan
+      SSL aktif bila DB_SSL true atau URL mengandung sslmode=require/verify-full/verify-ca
+      atau ssl=true/1. Sumber: backend/src/config/env.js loadEnv;
+      backend/src/config/database.js resolveSslConfig, buildPgConnectionConfig.
+  BR-INTEG-001 Tidak ditemukan pemanggilan HTTP keluar, SDK pihak ketiga, payment gateway,
+      layanan email, WhatsApp API, atau object storage di kode backend. Dependensi
+      runtime hanya: bcryptjs, cors, dotenv, express, express-rate-limit, helmet,
+      jsonwebtoken, multer, pg, zod. Sumber: package.json "dependencies"; seluruh
+      backend/src.
+  BR-INTEG-002 Pembayaran PPDB tidak terintegrasi dengan gateway; backend hanya menerima
+      unggahan foto bukti transfer manual yang diverifikasi admin secara manual
+      melalui perubahan status. Sumber: ppdb.routes.js (/ppdb/uploads,
+      /ppdb/payment-proof); ppdb.repository.js attachPaymentProofToRegistration.
+
+3.3 JOB, CRON, DAN QUEUE
+  FR-INTEG-002 Sistem tidak memiliki job terjadwal, cron, atau message queue. Pembersihan
+      data dilakukan secara oportunistik di dalam request:
+      a. Unggahan PPDB yang belum diklaim lebih dari 2 jam dihapus setiap kali ada
+         unggahan baru; bila kuota penuh, ambang diturunkan menjadi 15 menit.
+         Sumber: ppdb.repository.js createUploadedDocument.
+      b. Baris rate_limit_counters yang kedaluwarsa dihapus paling sering sekali per
+         60 detik per instance saat ada increment. Sumber: rateLimit.middleware.js
+         PostgresRateLimitStore.maybeCleanupExpired (CLEANUP_INTERVAL_MS).
+      Sumber tambahan: vercel.json tidak memiliki konfigurasi "crons"; package.json tidak
+      memiliki dependensi scheduler/queue.
+  BR-INTEG-003 "Antrean unggah" yang disebut pesan error 503 adalah kuota global baris
+      ppdb_documents tanpa registration_id (maks 50 berkas atau 50 MB total), bukan
+      message queue. Sumber: ppdb.repository.js MAX_UNCLAIMED_UPLOAD_COUNT,
+      MAX_UNCLAIMED_UPLOAD_BYTES.
+
+3.4 NOTIFIKASI
+  FR-INTEG-003 Sistem tidak mengirim notifikasi keluar (email, SMS, WhatsApp, push).
+      Umpan balik kepada pengguna hanya berupa respons HTTP (kode pendaftaran pada
+      respons 201, pesan sukses bukti bayar). Admin mengetahui data baru dengan membuka
+      daftar PPDB/kontak (ringkasan status di meta.summary).
+      Sumber: ppdb.controller.js createRegistration, attachPaymentProof;
+      ppdb.repository.js findAdminRegistrations; contact.repository.js listContacts.
+
+==========================================================================
+4. REQUIREMENT MODUL PPDB
+==========================================================================
+Sumber utama: backend/src/routes/ppdb.routes.js; backend/src/controllers/ppdb.controller.js;
+backend/src/services/ppdb.service.js; backend/src/repositories/ppdb.repository.js;
+backend/src/validators/ppdb.validator.js; backend/src/middlewares/upload.middleware.js;
+backend/src/utils/csv.js
+
+4.1 REQUIREMENT FUNGSIONAL
+
+  A. Unggah berkas persyaratan
+  FR-PPDB-001 Sistem harus mengizinkan calon wali murid mengunggah satu berkas
+      persyaratan tanpa login dengan docType akta, kk, foto, atau bukti_bayar.
+      Sumber: ppdb.routes.js POST /ppdb/uploads; ppdb.validator.js uploadPpdbBodySchema.
+  FR-PPDB-002 Sistem harus menghasilkan uploadToken acak 32 byte (64 hex), menyimpan hanya
+      hash SHA-256 token, dan mengembalikan token mentah satu kali kepada pengunggah.
+      Sumber: ppdb.service.js uploadDocument.
+  FR-PPDB-003 Sistem harus menyimpan berkas sebagai dokumen yatim (registration_id NULL)
+      sampai diklaim oleh pendaftaran atau pengiriman bukti bayar.
+      Sumber: ppdb.repository.js createUploadedDocument.
+  FR-PPDB-004 Sistem harus menjalankan pembersihan dan pemeriksaan kuota unggahan yatim
+      di dalam transaksi berpenguncian global
+      pg_advisory_xact_lock(hashtext('ppdb_orphan_upload_quota')).
+      Sumber: ppdb.repository.js createUploadedDocument.
+
+  B. Pendaftaran
+  FR-PPDB-005 Sistem harus menerima pendaftaran publik dalam dua mode: 'ringkas'
+      (4 kolom + bukti bayar opsional) dan 'lengkap' (formulir legacy berisi data anak,
+      ayah, ibu, wali, kesehatan, riwayat penyakit, dan dokumen).
+      Sumber: ppdb.validator.js createPpdbSchema, createSimplePpdbSchema,
+      createLegacyPpdbSchema; ppdb.repository.js createRegistration.
+  FR-PPDB-006 Sistem harus menentukan mode ringkas bila body adalah objek tanpa properti
+      'anak' DAN (registrationMode = 'ringkas' ATAU ada salah satu namaAnak, namaOrangTua,
+      noTelepon); selain itu mode lengkap. Sumber: ppdb.validator.js createPpdbSchema.safeParse.
+  FR-PPDB-007 Sistem harus membuat kode pendaftaran berformat 'ABA-2026-' diikuti nomor
+      sequence ppdb_reg_seq berpadding 4 digit (contoh ABA-2026-0001).
+      Sumber: ppdb.repository.js createSimpleRegistration dan createRegistration
+      (query nextval('ppdb_reg_seq')).
+  FR-PPDB-008 Pada mode ringkas, sistem harus menyimpan nama anak, nama orang tua,
+      nomor telepon (kolom no_whatsapp), dan alamat (kolom alamat_jalan) dengan status
+      'baru', registration_mode 'ringkas', persetujuan true.
+      Sumber: ppdb.repository.js createSimpleRegistration.
+  FR-PPDB-009 Pada mode ringkas dengan buktiBayar, sistem harus mengunci dokumen,
+      memverifikasi dokumen ada, belum diklaim, ber-docType bukti_bayar, dan token cocok,
+      lalu menautkannya ke pendaftaran baru dalam transaksi yang sama.
+      Sumber: ppdb.repository.js createSimpleRegistration.
+  FR-PPDB-010 Pada mode lengkap, sistem harus mewajibkan dokumen akta dan kk serta foto
+      opsional, mengunci dokumen berurutan berdasarkan id (mencegah deadlock), dan
+      memverifikasi setiap dokumen sesuai slotnya.
+      Sumber: ppdb.repository.js createRegistration (sortedClaims, lockedDocs).
+  FR-PPDB-011 Pada mode lengkap, sistem harus menolak pendaftaran bila NIK anak sudah
+      berstatus 'diterima' pada tahun ajaran yang sama, dengan advisory lock
+      'ppdb_nik:<nik>:<tahun>'. Sumber: ppdb.repository.js createRegistration.
+  FR-PPDB-012 Pada mode lengkap, sistem harus menyimpan dalam satu transaksi: baris
+      ppdb_registrations, orang tua ayah dan ibu (wajib) serta wali (opsional),
+      ppdb_family_health (selalu satu baris), ppdb_disease_histories (sesuai urutan),
+      lalu menautkan dokumen. Sumber: ppdb.repository.js createRegistration,
+      insertParentRow, insertFamilyHealthRow.
+  FR-PPDB-013 Sistem harus mengembalikan pesan berbeda: 'Pendaftaran siswa dan bukti
+      pembayaran berhasil dikirim.' bila hasPaymentProof true, selain itu 'Formulir
+      pendaftaran PPDB berhasil disimpan.' Sumber: ppdb.controller.js createRegistration.
+
+  C. Bukti pembayaran susulan
+  FR-PPDB-014 Sistem harus mengizinkan wali murid menautkan bukti bayar ke pendaftaran
+      yang sudah ada menggunakan kode pendaftaran + nomor telepon terdaftar + klaim
+      dokumen (id dan uploadToken). Sumber: ppdb.repository.js
+      attachPaymentProofToRegistration.
+  FR-PPDB-015 Sistem harus mencocokkan kode pendaftaran tanpa membedakan huruf besar/kecil
+      dan nomor telepon setelah dinormalisasi (hanya digit; awalan 0 diganti 62)
+      menggunakan perbandingan waktu-konstan.
+      Sumber: ppdb.repository.js normalizePhoneForMatch, phonesMatchTimingSafe.
+  FR-PPDB-016 Sistem harus memperbarui updated_at pendaftaran saat bukti bayar ditautkan
+      dan mengembalikan registrationId, regCode, namaAnak, serta metadata dokumen.
+      Sumber: ppdb.repository.js attachPaymentProofToRegistration.
+
+  D. Administrasi
+  FR-PPDB-017 Sistem harus menampilkan daftar pendaftaran untuk admin dengan paginasi,
+      pencarian, filter status/kelompok/program, dan pengurutan.
+      Sumber: ppdb.repository.js findAdminRegistrations, buildListFilters.
+  FR-PPDB-018 Setiap item daftar harus memuat jumlah dokumen, penanda hasPaymentProof
+      (ada dokumen bukti_bayar), dan hasDuplicateNik (ada pendaftaran lain dengan NIK dan
+      tahun ajaran sama). Sumber: ppdb.repository.js findAdminRegistrations,
+      mapRegistrationListItem.
+  FR-PPDB-019 Sistem harus menyertakan meta.summary jumlah total dan per status
+      (baru, verifikasi, diterima, ditolak) dari seluruh tabel tanpa filter.
+      Sumber: ppdb.repository.js findAdminRegistrations; ppdb.service.js
+      listAdminRegistrations.
+  FR-PPDB-020 Sistem harus menyediakan ekspor CSV seluruh pendaftaran (tanpa paginasi)
+      sesuai filter, 51 kolom, berawalan BOM UTF-8, baris dipisah CRLF, semua sel
+      diapit tanda kutip, dengan nama berkas 'rekap-ppdb-2026-2027.csv'.
+      Sumber: ppdb.service.js CSV_EXPORT_HEADERS, exportAdminRegistrationsCsv;
+      ppdb.controller.js exportAdminRegistrationsCsv; csv.js buildCsv.
+  FR-PPDB-021 Sistem harus mencegah CSV/formula injection dengan menambahkan tanda petik
+      tunggal pada sel yang diawali = + - @ tab atau CR. Sumber: csv.js sanitizeCsvCell.
+  FR-PPDB-022 Kolom 'Nama Orang Tua' pada CSV harus diisi nama_orang_tua (mode ringkas)
+      atau gabungan 'Nama Ayah & Nama Ibu' (mode lengkap); kolom 'Bukti Pembayaran'
+      bernilai 'Sudah Unggah' atau 'Belum Unggah'.
+      Sumber: ppdb.service.js exportAdminRegistrationsCsv.
+  FR-PPDB-023 Sistem harus menampilkan detail lengkap satu pendaftaran: registration
+      (termasuk verifiedByName), parents { ayah, ibu, wali }, familyHealth,
+      diseaseHistories, dan metadata documents (tanpa biner).
+      Sumber: ppdb.repository.js findRegistrationDetailById.
+  FR-PPDB-024 Sistem harus mengizinkan admin mengubah status dan catatan admin, sekaligus
+      mencatat verified_by (id admin), verified_at, dan updated_at.
+      Sumber: ppdb.repository.js updateRegistrationStatus.
+  FR-PPDB-025 Sistem harus menolak perubahan status menjadi 'diterima' bila NIK anak sudah
+      diterima pada pendaftaran lain di tahun ajaran yang sama (hanya bila NIK ada).
+      Sumber: ppdb.repository.js updateRegistrationStatus.
+  FR-PPDB-026 Sistem harus mengizinkan admin menghapus pendaftaran beserta seluruh data
+      turunan (CASCADE). Sumber: ppdb.repository.js deleteRegistrationById; migrasi 001.
+  FR-PPDB-027 Sistem harus menyajikan biner dokumen kepada admin berdasarkan docId, sebagai
+      lampiran (default) atau inline bila query download=0.
+      Sumber: ppdb.controller.js getAdminDocumentBinary; ppdb.repository.js
+      findDocumentBinaryById.
+
+4.2 ATURAN BISNIS DAN VALIDASI
+  BR-PPDB-001 docType wajib salah satu: akta, kk, foto, bukti_bayar.
+      Sumber: ppdb.validator.js PPDB_DOC_TYPES, uploadPpdbBodySchema.
+  BR-PPDB-002 Kuota unggahan yatim global: maks 50 berkas dan 50 MB total. Urutan:
+      hapus yatim > 2 jam; bila kuota tercapai hapus yatim > 15 menit; bila masih penuh
+      -> 503 'Antrean unggah berkas sedang penuh. Silakan coba beberapa saat lagi.'
+      Sumber: ppdb.repository.js createUploadedDocument.
+  BR-PPDB-003 Mode ringkas: namaAnak 2-150, namaOrangTua 2-150, alamat 5-500 (wajib,
+      di-trim); noTelepon wajib maks 25 karakter dan setelah spasi, tanda hubung, dan
+      kurung dihapus harus cocok ^(0|\+?62)[0-9]{7,14}$; academicYear default
+      '2026/2027' format YYYY/YYYY; registrationMode hanya 'ringkas'; buktiBayar
+      opsional { id UUID, uploadToken 1-128 }.
+      Sumber: ppdb.validator.js createSimplePpdbSchema, GENERAL_PHONE_REGEX,
+      stripPhoneFormatting, documentClaimSchema.
+  BR-PPDB-004 Mode lengkap - data utama: kelompokBelajar 'kelompok-a'|'kelompok-b';
+      programKelas 3-60; ukuran seragam hijau/batik/olahraga S|M|L|XL|XXL;
+      penghasilanSebulan 2-60; emailOrtu nullable, email valid maks 120; rencanaBayar
+      2-60; saluranBayar 2-80; penandatanganPernyataan Ayah|Ibu|Wali Lainnya;
+      persetujuan wajib boolean true. Sumber: ppdb.validator.js createLegacyPpdbSchema.
+  BR-PPDB-005 Mode lengkap - anak: namaAnak 3-150; namaPanggilan maks 80 nullable;
+      nikAnak tepat 16 digit; jenisKelamin Laki-laki|Perempuan; agamaAnak 2-20 default
+      'Islam'; tempatLahir 2-100; tanggalLahir YYYY-MM-DD valid dan tidak melebihi
+      hari ini (Asia/Jakarta); alamatJalan 5-500; alamatRt dan alamatRw 1-5;
+      desaKelurahan, kecamatan, kabupaten 2-100; kodePos maks 10 nullable; noWhatsapp
+      cocok ^(08|628|\+628)[0-9]{8,13}$; jumlahSaudara 0-20 nullable; statusAnak 2-40
+      default 'Orang Tua Lengkap'; asalSekolah maks 150 nullable.
+      Sumber: ppdb.validator.js createLegacyPpdbSchema (objek anak), WA_PHONE_REGEX,
+      pastOrTodayDateField, nikField.
+  BR-PPDB-006 Mode lengkap - ayah dan ibu wajib: relationStatus 2-60 (default 'Ayah
+      Kandung'/'Ibu Kandung'), fullName 2-150, birthPlace 2-100, birthDate tidak melebihi
+      hari ini, nik 16 digit, education 2-60, occupation 2-120, phone GENERAL_PHONE_REGEX.
+      Sumber: ppdb.validator.js createParentSchema.
+  BR-PPDB-007 Mode lengkap - wali: dianggap tidak ada bila null/undefined atau semua kolom
+      kosong; bila ada wajib relationStatus 2-60, fullName 2-150, occupation 2-120, phone.
+      Wali wajib ada bila penandatanganPernyataan = 'Wali Lainnya'.
+      Sumber: ppdb.validator.js waliObjectSchema, preprocessWali, superRefine.
+  BR-PPDB-008 Mode lengkap - keluargaKesehatan opsional; seluruh kolom nullable dengan
+      batas panjang masing-masing (10 sampai 1000 karakter), penghuniTotal 0-50,
+      penghuniDewasa/penghuniAnak 0-30, lamaAsi 0-60, imunisasi array maks 20 item tiap
+      1-60 karakter. Sumber: ppdb.validator.js familyHealthSchema.
+  BR-PPDB-009 Mode lengkap - riwayatPenyakit maks 5 baris; baris tanpa jenisPenyakit
+      dibuang. Sumber: ppdb.validator.js createLegacyPpdbSchema (transform filter).
+  BR-PPDB-010 Mode lengkap - documents.akta dan documents.kk wajib, documents.foto
+      opsional; id berkas antar slot tidak boleh sama (400 'Berkas yang dilampirkan tidak
+      boleh sama antar kolom unggahan.'). Sumber: ppdb.validator.js superRefine;
+      ppdb.repository.js createRegistration.
+  BR-PPDB-011 Klaim dokumen ditolak dengan: 400 bila dokumen tidak ditemukan/kedaluwarsa;
+      409 bila sudah dipakai pendaftaran lain; 400 bila docType tidak sesuai slot
+      (atau bukan bukti_bayar); 403 'Token verifikasi berkas tidak valid.' bila token salah.
+      Sumber: ppdb.repository.js createSimpleRegistration, createRegistration,
+      attachPaymentProofToRegistration, verifyUploadToken.
+  BR-PPDB-012 Pengecekan NIK ganda hanya terhadap pendaftaran berstatus 'diterima' (409
+      'NIK anak tersebut sudah tercatat diterima pada tahun ajaran ini.'). Mode ringkas
+      tidak memiliki NIK sehingga tidak diperiksa. Sumber: ppdb.repository.js
+      createRegistration, updateRegistrationStatus.
+  BR-PPDB-013 Bukti bayar susulan: regCode di-trim dan diubah huruf besar, wajib cocok
+      ^ABA-\d{4}-\d{4,}$; noTelepon aturan GENERAL_PHONE_REGEX; buktiBayar wajib.
+      Kode atau telepon salah sama-sama menghasilkan 404 dengan pesan identik
+      'Data pendaftaran tidak ditemukan. Pastikan kode pendaftaran dan nomor telepon
+      sudah benar.' Sumber: ppdb.validator.js attachPaymentProofSchema;
+      ppdb.repository.js attachPaymentProofToRegistration.
+  BR-PPDB-014 Satu pendaftaran dapat memiliki lebih dari satu dokumen bukti_bayar; kode
+      tidak membatasi jumlah. Sumber: ppdb.repository.js attachPaymentProofToRegistration
+      (tidak ada pemeriksaan bukti sebelumnya).
+  BR-PPDB-015 Status pendaftaran: baru, verifikasi, diterima, ditolak. Tidak ada aturan
+      transisi; status apa pun dapat diubah ke status apa pun. adminNotes opsional,
+      maks 2000, string kosong menjadi null, tidak dikirim berarti tidak diubah.
+      Sumber: ppdb.validator.js PPDB_STATUSES, updatePpdbStatusSchema;
+      ppdb.repository.js updateRegistrationStatus.
+  BR-PPDB-016 verified_by dan verified_at selalu ditimpa pada setiap perubahan status,
+      termasuk bila status dikembalikan ke 'baru'. Sumber: ppdb.repository.js
+      updateRegistrationStatus (setClauses).
+  BR-PPDB-017 Daftar admin: page >= 1 default 1; limit 1-100 default 10; search maks 120;
+      status enum; kelompok kelompok-a|kelompok-b; program maks 60 (ILIKE pada
+      program_kelas); sortBy created_at|nama_anak|reg_code|status default created_at;
+      sortOrder asc|desc (tidak peka huruf) default desc. Kolom urut dipetakan melalui
+      allowlist SORT_COLUMN_MAP. Sumber: ppdb.validator.js listPpdbQuerySchema;
+      ppdb.repository.js SORT_COLUMN_MAP.
+  BR-PPDB-018 Pencarian admin memakai ILIKE pada reg_code, nama_anak, nama_orang_tua,
+      nik_anak, no_whatsapp, alamat_jalan, nama ayah, nama ibu; karakter ! % _ di-escape.
+      Sumber: ppdb.repository.js buildListFilters, escapeLikePattern.
+  BR-PPDB-019 Ekspor memakai filter yang sama kecuali page/limit/sort, urut created_at DESC,
+      id DESC. Sumber: ppdb.validator.js exportPpdbQuerySchema; ppdb.repository.js
+      findRegistrationsForExport.
+  BR-PPDB-020 id pendaftaran dan docId wajib UUID valid. Sumber: ppdb.validator.js
+      ppdbIdParamsSchema, docIdParamsSchema.
+  BR-PPDB-021 Rate limit: POST /ppdb/uploads memakai uploadRateLimiter 30/jam;
+      POST /ppdb/registrations dan POST /ppdb/payment-proof memakai publicWriteRateLimiter
+      20/jam (bucket prefix 'public-write' yang sama dengan POST /api/contacts).
+      Endpoint admin PPDB tidak memakai rate limiter. Sumber: ppdb.routes.js;
+      rateLimit.middleware.js.
+  BR-PPDB-022 Respons ekspor CSV dan biner dokumen memakai Cache-Control 'private,
+      no-store' dan X-Content-Type-Options nosniff. Sumber: ppdb.controller.js.
+  BR-PPDB-023 Query download pada endpoint dokumen tidak divalidasi skema; nilai '0'
+      berarti inline, nilai lain atau kosong berarti attachment.
+      Sumber: ppdb.controller.js getAdminDocumentBinary.
+
+4.3 ENDPOINT
+
+  EP-24 POST /api/ppdb/uploads
+    Auth/Role       : Publik
+    Middleware      : uploadRateLimiter -> uploadSinglePpdbFile -> validate(body:
+                      uploadPpdbBodySchema) -> verifyPpdbFileBuffer -> uploadDocument
+    Body            : multipart/form-data
+      file     berkas  wajib  1 berkas, maks 2 MB, PDF/JPG/PNG/WebP (bukti_bayar: gambar)
+      docType  string  wajib  akta|kk|foto|bukti_bayar
+    Respons sukses  : 201 'Berkas persyaratan berhasil diunggah.' data: { id, uploadToken,
+                      docType, originalName, mimeType, sizeBytes }
+    Kode error      : 400 (docType/berkas kosong/jumlah berkas), 413, 415, 429,
+                      503 (kuota yatim penuh), 500
+
+  EP-25 POST /api/ppdb/registrations
+    Auth/Role       : Publik
+    Middleware      : publicWriteRateLimiter -> validate(body: createPpdbSchema) ->
+                      createRegistration
+    Body mode ringkas (JSON):
+      registrationMode  'ringkas'  opsional  default 'ringkas'
+      academicYear      string     opsional  YYYY/YYYY, default '2026/2027'
+      namaAnak          string     wajib     2-150
+      namaOrangTua      string     wajib     2-150
+      noTelepon         string     wajib     BR-PPDB-003
+      alamat            string     wajib     5-500
+      buktiBayar        objek      opsional  { id: UUID, uploadToken: string 1-128 } atau null
+    Body mode lengkap (JSON): academicYear, kelompokBelajar, programKelas, ukuranHijau,
+      ukuranBatik, ukuranOlga, penghasilanSebulan, emailOrtu, rencanaBayar, saluranBayar,
+      penandatanganPernyataan, persetujuan, anak{...}, ayah{...}, ibu{...}, wali{...}|null,
+      keluargaKesehatan{...}, riwayatPenyakit[...], documents{ akta, kk, foto? }
+      (aturan BR-PPDB-004 s.d. BR-PPDB-010)
+    Respons sukses ringkas : 201 data: { id, regCode, registrationMode, academicYear,
+                      status, namaAnak, namaOrangTua, noTelepon, alamat, hasPaymentProof,
+                      submittedAt }
+    Respons sukses lengkap : 201 data: { id, regCode, academicYear, status, submittedAt }
+    Kode error      : 400 (validasi, berkas tidak ditemukan, jenis berkas salah, berkas
+                      ganda), 403 (token berkas salah), 409 (berkas sudah dipakai, NIK sudah
+                      diterima, bentrok unique), 429, 500
+
+  EP-26 POST /api/ppdb/payment-proof
+    Auth/Role       : Publik
+    Middleware      : publicWriteRateLimiter -> validate(body: attachPaymentProofSchema)
+    Body (JSON)     :
+      regCode     string  wajib  ^ABA-\d{4}-\d{4,}$ (tidak peka huruf)
+      noTelepon   string  wajib  GENERAL_PHONE_REGEX
+      buktiBayar  objek   wajib  { id: UUID, uploadToken: string 1-128 }
+    Respons sukses  : 200 'Bukti pembayaran berhasil dikirim dan terhubung dengan data
+                      pendaftaran siswa.' data: { registrationId, regCode, namaAnak,
+                      document: { id, docType, originalName, mimeType, sizeBytes } }
+    Kode error      : 400, 403, 404 (kode/telepon tidak cocok), 409, 429, 500
+
+  EP-27 GET /api/admin/ppdb
+    Auth/Role       : Bearer JWT / admin
+    Query           : page, limit, search, status, kelompok, program, sortBy, sortOrder
+                      (BR-PPDB-017)
+    Respons sukses  : 200 'Daftar pendaftaran PPDB berhasil dimuat.' data: array { id,
+                      regCode, registrationMode, academicYear, status, kelompokBelajar,
+                      programKelas, namaAnak, namaOrangTua, nikAnak, jenisKelamin,
+                      tanggalLahir, alamatJalan, noWhatsapp, ayahName, ibuName,
+                      documentCount, hasPaymentProof, hasDuplicateNik, adminNotes,
+                      verifiedBy, verifiedAt, createdAt, updatedAt }; meta: { page, limit,
+                      total, totalPages, summary: { total, baru, verifikasi, diterima,
+                      ditolak } }
+    Kode error      : 400, 401, 403, 500
+
+  EP-28 GET /api/admin/ppdb/export
+    Auth/Role       : Bearer JWT / admin
+    Query           : search, status, kelompok, program (opsional)
+    Respons sukses  : 200 text/csv; charset=utf-8, Content-Disposition attachment
+                      filename="rekap-ppdb-2026-2027.csv", 51 kolom (CSV_EXPORT_HEADERS)
+    Kode error      : 400, 401, 403, 500
+
+  EP-29 GET /api/admin/ppdb/documents/:docId
+    Auth/Role       : Bearer JWT / admin
+    Params          : docId UUID wajib
+    Query           : download opsional ('0' = inline)
+    Respons sukses  : 200 biner dengan Content-Type sesuai mime_type, Content-Length,
+                      Content-Disposition, Cache-Control private no-store
+    Kode error      : 400, 401, 403, 404 'Berkas dokumen tidak ditemukan.', 500
+
+  EP-30 GET /api/admin/ppdb/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id UUID wajib
+    Respons sukses  : 200 'Detail pendaftaran PPDB berhasil dimuat.' data: { registration,
+                      parents: { ayah, ibu, wali }, familyHealth, diseaseHistories[],
+                      documents[] }
+    Kode error      : 400, 401, 403, 404 'Data pendaftaran PPDB tidak ditemukan.', 500
+    Catatan         : rute /admin/ppdb/export dan /admin/ppdb/documents/:docId didaftarkan
+                      sebelum /admin/ppdb/:id sehingga tidak tertangkap oleh parameter :id.
+
+  EP-31 PATCH /api/admin/ppdb/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id UUID wajib
+    Body (JSON)     :
+      status      enum    wajib     baru|verifikasi|diterima|ditolak
+      adminNotes  string  opsional  nullable, maks 2000
+    Respons sukses  : 200 'Status pendaftaran PPDB berhasil diperbarui.' data: { id,
+                      regCode, academicYear, status, adminNotes, verifiedBy, verifiedAt,
+                      kelompokBelajar, programKelas, namaAnak, nikAnak, tanggalLahir,
+                      createdAt, updatedAt }
+    Kode error      : 400, 401, 403, 404, 409 (NIK sudah diterima), 500
+
+  EP-32 DELETE /api/admin/ppdb/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id UUID wajib
+    Respons sukses  : 200 'Data pendaftaran PPDB berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 500
+
+4.4 DATA YANG DIPAKAI
+  a. ppdb_registrations (utama; kolom penting: id, reg_code UNIQUE, registration_mode,
+     academic_year, status, nama_anak, nama_orang_tua, nik_anak, no_whatsapp,
+     alamat_jalan, admin_notes, verified_by FK admins, verified_at)
+  b. ppdb_parents (ayah/ibu/wali; UNIQUE registration_id + parent_role; CASCADE)
+  c. ppdb_family_health (1:1 dengan pendaftaran; CASCADE)
+  d. ppdb_disease_histories (1:N; CASCADE; sort_order)
+  e. ppdb_documents (registration_id nullable; doc_type; upload_token_hash;
+     sha256_checksum; file_data BYTEA; CASCADE)
+  f. admins (verified_by, nama verifikator di detail)
+  g. sequence ppdb_reg_seq
+  h. rate_limit_counters (bucket upload dan public-write)
+  Rincian kolom dan ERD lengkap: dokumen Anggota 2 bagian 3.3 dan 3.4.
+
+4.5 ALUR UTAMA DAN ALUR ERROR
+  Alur 1 - Formulir ringkas dengan bukti bayar:
+    1. Wali mengunggah foto bukti (EP-24, docType bukti_bayar) dan menerima id +
+       uploadToken.
+    2. Wali mengirim formulir 4 kolom + buktiBayar (EP-25).
+    3. Transaksi: kunci dokumen -> verifikasi -> nextval sequence -> INSERT pendaftaran ->
+       tautkan dokumen -> COMMIT -> 201 dengan regCode.
+    Error: token salah (403), dokumen sudah dipakai (409), dokumen kedaluwarsa/hilang
+    (400), validasi (400), rate limit (429).
+  Alur 2 - Formulir ringkas lalu bukti bayar susulan:
+    1. EP-25 tanpa buktiBayar -> 201 regCode.
+    2. EP-24 unggah foto -> id + token.
+    3. EP-26 regCode + noTelepon + buktiBayar -> verifikasi kode dan telepon -> tautkan.
+    Error: kode/telepon salah (404 pesan sama), dokumen bermasalah (400/403/409).
+  Alur 3 - Formulir lengkap (legacy):
+    1. EP-24 untuk akta, kk, foto (opsional).
+    2. EP-25 dengan data lengkap -> advisory lock NIK -> cek NIK diterima -> kunci dokumen
+       urut id -> verifikasi -> INSERT pendaftaran, orang tua, kesehatan, penyakit ->
+       tautkan dokumen -> 201.
+    Error: NIK sudah diterima (409), wali tidak diisi saat 'Wali Lainnya' (400), dokumen
+    sama antar slot (400).
+  Alur 4 - Verifikasi admin:
+    1. EP-27 daftar -> EP-30 detail -> EP-29 lihat dokumen/bukti bayar.
+    2. EP-31 ubah status (diterima memicu cek NIK ganda) -> 200.
+    3. EP-28 ekspor rekap CSV; EP-32 hapus data bila perlu.
+    Error: 401/403 autentikasi, 404 data tidak ada, 409 NIK ganda.
+  Kegagalan di tengah transaksi selalu di-ROLLBACK oleh withTransaction sehingga tidak ada
+  pendaftaran setengah jadi. Sumber: backend/src/config/database.js withTransaction.
+
+==========================================================================
+5. DEPENDENSI LINTAS MODUL
+==========================================================================
+5.1 PPDB -> AUTH (Anggota 1): authenticate/authorize untuk 6 endpoint admin; req.admin.id
+    sebagai verified_by.
+5.2 PPDB -> rate limiter dan error handler (Anggota 4).
+5.3 PPDB -> skema database dan migrasi 001/005 (Anggota 2).
+5.4 PPDB <-> KONTAK (Anggota 4): berbagi bucket publicWriteRateLimiter 'public-write'.
+5.5 upload.middleware.js (milik pipeline Anggota 3) -> dipakai MEDIA (Anggota 2) melalui
+    sanitizeOriginalName.
+5.6 PPDB -> utils/csv.js (buildCsv, sanitizeCsvCell).
+
+==========================================================================
+6. TEMUAN DAN RISIKO (urut dari paling kritis)
+==========================================================================
+6.1 [Tinggi] Prefix kode pendaftaran dan nama berkas ekspor terkunci tahun 2026.
+    Fakta: reg_code selalu 'ABA-2026-xxxx' walaupun academicYear dikirim berbeda; nama
+    berkas CSV selalu 'rekap-ppdb-2026-2027.csv'; default academicYear '2026/2027' di
+    validator dan migrasi; sequence tidak pernah di-reset per tahun.
+    Sumber: ppdb.repository.js createSimpleRegistration, createRegistration;
+    ppdb.controller.js exportAdminRegistrationsCsv; ppdb.validator.js.
+    Rekomendasi: turunkan prefix dan nama berkas dari academicYear aktif yang
+    dikonfigurasi.
+6.2 [Tinggi] Kuota unggahan yatim bersifat global dan dapat dihabiskan pihak luar.
+    Fakta: endpoint unggah publik; kuota 50 berkas/50 MB untuk seluruh pengguna; batas
+    per IP 30/jam. Beberapa IP dapat memenuhi kuota sehingga wali lain menerima 503
+    hingga 15 menit. Sumber: ppdb.repository.js createUploadedDocument;
+    rateLimit.middleware.js uploadRateLimiter.
+    Rekomendasi: kuota per IP/sesi, CAPTCHA, atau penyimpanan sementara terpisah.
+6.3 [Tinggi] Kode pendaftaran mudah ditebak dan nomor telepon menjadi satu-satunya rahasia
+    untuk menautkan bukti bayar. Fakta: kode berurutan (ABA-2026-0001, -0002, ...);
+    pembatasan hanya 20 request/jam per kunci rate limiter yang juga dipakai bersama
+    endpoint lain. Dampak terbatas karena hanya bisa MENAMBAH bukti bayar (tidak bisa
+    membaca data). Sumber: ppdb.repository.js attachPaymentProofToRegistration.
+    Rekomendasi: tambah token rahasia per pendaftaran pada respons 201.
+6.4 [Sedang] Tidak ada deteksi duplikat untuk mode ringkas.
+    Fakta: mode ringkas tidak mengumpulkan NIK; hasDuplicateNik dan cek NIK diterima
+    tidak berlaku sehingga pendaftaran ganda nama/telepon tidak terdeteksi.
+    Sumber: ppdb.repository.js createSimpleRegistration, findAdminRegistrations.
+    Rekomendasi: penanda duplikat berdasarkan telepon + nama anak.
+6.5 [Sedang] Mode lengkap (legacy) masih aktif di API walaupun formulir publik saat ini
+    memakai mode ringkas, sehingga permukaan serangan dan validasi besar tetap terbuka.
+    Sumber: ppdb.validator.js createPpdbSchema. Rekomendasi: nonaktifkan bila tidak
+    dipakai, atau dokumentasikan kebutuhannya.
+6.6 [Sedang] Ekspor CSV memuat seluruh baris ke memori tanpa batas dan tanpa streaming.
+    Sumber: ppdb.repository.js findRegistrationsForExport; ppdb.service.js.
+    Rekomendasi: streaming baris atau batas maksimum.
+6.7 [Sedang] Ekspor CSV memuat data pribadi sensitif (NIK anak dan orang tua, telepon,
+    penghasilan, data kesehatan) tanpa jejak audit siapa yang mengunduh.
+    Rekomendasi: log audit unduhan dan pembatasan akses.
+6.8 [Sedang] Tidak ada aturan transisi status dan verified_by ditimpa pada setiap
+    perubahan termasuk kembali ke 'baru' (BR-PPDB-015, BR-PPDB-016).
+    Rekomendasi: definisikan transisi yang sah dan riwayat perubahan status.
+6.9 [Rendah] Admin dapat mengunduh dokumen yatim (belum diklaim) melalui EP-29 karena
+    query tidak memfilter registration_id. Sumber: ppdb.repository.js
+    findDocumentBinaryById.
+6.10 [Rendah] Jumlah bukti bayar per pendaftaran tidak dibatasi (BR-PPDB-014).
+6.11 [Rendah] Subquery COUNT dokumen dan EXISTS NIK ganda dijalankan per baris pada daftar
+    admin; performa menurun bila data besar. Sumber: findAdminRegistrations.
+6.12 [Rendah] Tidak ada notifikasi otomatis ke admin maupun wali (FR-INTEG-003); wali
+    harus menyimpan kode pendaftaran sendiri.
+
+==========================================================================
+7. ITEM TIDAK TERVERIFIKASI
+==========================================================================
+7.1 Mode formulir yang benar-benar dipakai frontend produksi (ringkas saja atau juga
+    lengkap). Alasan: perilaku frontend di luar cakupan backend; backend menerima keduanya.
+7.2 Tahun ajaran aktif yang dikirim frontend. Alasan: academicYear opsional dan default
+    di backend '2026/2027'; nilai yang dikirim klien tidak terlihat dari kode backend.
+7.3 Ketersediaan ekstensi atau fungsi hashtext untuk advisory lock. Alasan: fungsi
+    internal PostgreSQL, versi server tidak tercantum di kode.
+7.4 Batas ukuran body request multipart di platform Vercel (mis. batas payload fungsi
+    serverless) terhadap berkas 2 MB. Alasan: ditentukan platform, bukan kode.
+7.5 Kebijakan retensi data pendaftaran (berapa lama data disimpan). Alasan: tidak ada
+    logika penghapusan otomatis pendaftaran di kode.
+
+==========================================================================
+8. CHECKLIST KELENGKAPAN
+==========================================================================
+8.1 PPDB  : ditemukan 9 | terdokumentasi 9 (EP-24 s.d. EP-32) | selisih 0
+8.2 Rekap jumlah item dokumen ini:
+    FR : 36 (UPLOAD 6, INTEG 3, PPDB 27)
+    BR : 32 (UPLOAD 6, INTEG 3, PPDB 23)
+    Item tidak terverifikasi : 5

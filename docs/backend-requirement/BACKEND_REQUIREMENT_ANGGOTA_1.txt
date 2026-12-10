@@ -1,0 +1,669 @@
+BACKEND REQUIREMENT - ANGGOTA 1
+Proyek : Website Resmi dan REST API Bustanul Athfal 'Aisyiyah Pacitan
+Versi  : aba-pacitan-website 1.0.0 (package.json)
+Dasar  : Analisis statis kode backend, bukan rancangan fitur baru
+
+==========================================================================
+1. IDENTITAS DOKUMEN
+==========================================================================
+1.1 Nama anggota   : Anggota 1 (nama diisi oleh tim)
+1.2 Modul milik    :
+    a. HEALTH     - 1 endpoint
+    b. AUTH       - 2 endpoint
+    c. BERITA     - 6 endpoint
+    d. FASILITAS  - 3 endpoint
+    Total         : 12 endpoint
+1.3 Tugas lintas modul: arsitektur umum, tech stack, struktur folder, alur
+    autentikasi dan otorisasi global, rute non-API.
+1.4 Konvensi ID:
+    FR-[MODUL]-nnn = requirement fungsional
+    BR-[MODUL]-nnn = aturan bisnis / validasi
+    Kode modul: ARSI (arsitektur), AUTH, HEALTH, BERITA, FASILITAS
+
+==========================================================================
+2. RINGKASAN TEKNIS HASIL DETEKSI
+==========================================================================
+2.1 Bahasa dan runtime : JavaScript CommonJS, Node.js >= 20 (package.json "engines").
+2.2 Framework HTTP     : Express ^4.21.2.
+2.3 Database           : PostgreSQL melalui driver pg ^8.13.3 (Pool). Tidak ada ORM;
+                         semua query adalah SQL berparameter ($1, $2, ...) di folder
+                         backend/src/repositories.
+2.4 Validasi input     : zod ^3.24.2, dijalankan oleh middleware validate
+                         (backend/src/middlewares/validate.middleware.js).
+2.5 Autentikasi        : JWT HS256 (jsonwebtoken ^9.0.2), password bcryptjs ^2.4.3.
+2.6 Keamanan HTTP      : helmet ^8 (CSP kustom), cors ^2.8.5, express-rate-limit ^7.5
+                         dengan store PostgreSQL kustom.
+2.7 Upload             : multer ^2 (memoryStorage), berkas disimpan BYTEA di PostgreSQL.
+2.8 Test               : vitest ^3 + supertest ^7, 75 kasus uji di backend/tests.
+2.9 Deployment         : Vercel (vercel.json), fungsi serverless api/index.js.
+
+==========================================================================
+3. TUGAS LINTAS MODUL ANGGOTA 1
+==========================================================================
+
+3.1 TECH STACK DAN DEPENDENSI
+  Sumber: package.json
+  a. Dependensi runtime: bcryptjs, cors, dotenv, express, express-rate-limit, helmet,
+     jsonwebtoken, multer, pg, zod.
+  b. Dependensi pengembangan: supertest, vitest.
+  c. Script npm:
+     1. start     : node server.js
+     2. dev       : node --watch server.js
+     3. build     : node scripts/build-static.js
+     4. db:setup  : node backend/migrations/setup-db.js
+     5. db:migrate: node backend/migrations/run-migrations.js
+     6. db:seed   : node backend/seeds/run-seed.js
+     7. test      : vitest run
+
+3.2 STRUKTUR FOLDER
+  kindergarten-website/
+    api/index.js                  Entry fungsi serverless Vercel, mengekspor app
+    server.js                     Dev server lokal + penyaji halaman HTML allowlist
+    vercel.json                   Build, rewrite, header keamanan Vercel
+    scripts/build-static.js       Menyalin 11 HTML + folder assets ke dist/
+    backend/
+      src/
+        app.js                    Pembuatan aplikasi Express (createApp)
+        config/env.js             Pemuatan dan validasi variabel lingkungan
+        config/database.js        Pool pg, query, withTransaction, SSL
+        routes/                   Definisi endpoint per domain
+        controllers/              Adaptor HTTP ke service, membentuk respons
+        services/                 Logika bisnis ringan, lempar AppError
+        repositories/             SQL dan pemetaan baris ke objek camelCase
+        validators/               Skema zod per domain
+        middlewares/              auth, validate, rateLimit, upload, mediaUpload, error
+        utils/                    AppError, asyncHandler, response, csv
+      migrations/                 001..005 *.sql, run-migrations.js, setup-db.js
+      seeds/run-seed.js           Seed berita, konten tampilan, admin awal
+      tests/                      Uji integrasi API terhadap database test
+
+3.3 ARSITEKTUR BERLAPIS
+  FR-ARSI-001 Sistem harus memproses setiap request API melalui lapisan
+      route -> middleware -> controller -> service -> repository -> PostgreSQL.
+      Sumber: backend/src/routes/index.js; contoh rantai di
+      backend/src/routes/news.routes.js dan backend/src/controllers/news.controller.js.
+  FR-ARSI-002 Sistem harus membuat aplikasi Express melalui fungsi createApp dengan
+      urutan middleware global: trust proxy 1, nonaktif x-powered-by, helmet (CSP),
+      cors dinamis, express.json (512kb), express.urlencoded (512kb), router /api,
+      handler 404 /api, handler 404 teks, errorHandler.
+      Sumber: backend/src/app.js fungsi createApp.
+  FR-ARSI-003 Sistem harus mengekspor instance app tunggal untuk dipakai fungsi
+      serverless Vercel. Sumber: api/index.js; backend/src/app.js (const app = createApp()).
+  FR-ARSI-004 Sistem harus membungkus handler async dengan asyncHandler agar error
+      Promise diteruskan ke errorHandler. Sumber: backend/src/utils/asyncHandler.js.
+  FR-ARSI-005 Sistem harus mengembalikan respons sukses berformat
+      { success: true, message, data?, meta? } dan respons gagal berformat
+      { success: false, message, errors?: [{ field, message }] }.
+      Sumber: backend/src/utils/response.js fungsi sendSuccess dan sendError.
+  FR-ARSI-006 Sistem harus memakai satu Pool PostgreSQL yang disimpan di
+      globalThis['__ABA_PG_POOL__'] dan dibuat ulang hanya jika connection string atau
+      flag SSL berubah. Sumber: backend/src/config/database.js fungsi getPool.
+  FR-ARSI-007 Sistem harus menyediakan helper transaksi BEGIN/COMMIT/ROLLBACK yang
+      selalu melepas client. Sumber: backend/src/config/database.js fungsi withTransaction.
+  FR-ARSI-008 Sistem harus memvalidasi params, query, dan body sesuai urutan
+      params -> query -> body, mengganti nilai request dengan data hasil parse zod, dan
+      mengumpulkan seluruh error sebelum mengembalikan 400.
+      Sumber: backend/src/middlewares/validate.middleware.js fungsi validate.
+  BR-ARSI-001 Error validasi menghasilkan HTTP 400 dengan message
+      'Data yang dikirim tidak valid.' dan daftar errors per field.
+      Sumber: validate.middleware.js fungsi validate; error.middleware.js fungsi errorHandler.
+  BR-ARSI-002 Error operasional (AppError, isOperational true) dikembalikan apa adanya
+      dengan statusCode dan message miliknya. Sumber: backend/src/utils/AppError.js;
+      backend/src/middlewares/error.middleware.js fungsi errorHandler.
+
+3.4 RUTE NON-API (tidak dihitung sebagai endpoint)
+  FR-ARSI-009 Pada mode lokal, sistem harus menyajikan hanya 11 halaman HTML allowlist
+      (index, profil, akademik, prestasi, ppdb, galeri, berita, detail-berita, faq,
+      design-system, admin) serta folder /assets tanpa dotfiles dan tanpa index.
+      Sumber: server.js konstanta ALLOWED_HTML_PAGES, fungsi createDevServer dan
+      sendAllowedHtml.
+  FR-ARSI-010 Sistem harus menambahkan header X-Robots-Tag 'noindex, nofollow' pada
+      admin.html, /admin, dan /admin/. Sumber: server.js ADMIN_PAGE_HEADERS; vercel.json headers.
+  FR-ARSI-011 Pada build produksi, sistem harus menyalin 11 halaman allowlist dan seluruh
+      isi assets ke dist/ serta gagal (exit 1) jika ada halaman allowlist yang hilang.
+      Sumber: scripts/build-static.js fungsi buildStatic.
+  FR-ARSI-012 Pada Vercel, /admin dan /admin/ harus di-rewrite ke /admin.html, dan
+      /api/(.*) serta /(.*) di-rewrite ke /api/index.js. Sumber: vercel.json "rewrites".
+  FR-ARSI-013 Dev server lokal harus menutup HTTP server dan pool PostgreSQL saat
+      menerima SIGINT/SIGTERM, dengan paksa keluar setelah 5 detik.
+      Sumber: server.js fungsi startServer, shutdown.
+
+3.5 ALUR AUTENTIKASI DAN OTORISASI GLOBAL
+  Alur login:
+    1. Klien mengirim POST /api/auth/login { identifier, password }.
+    2. loginRateLimiter membatasi percobaan (lihat BR-AUTH-005).
+    3. validate memeriksa loginSchema.
+    4. auth.service.login mencari admin berdasarkan username ATAU email (case-insensitive).
+    5. Jika tidak ditemukan, tetap menjalankan bcrypt.compare terhadap hash dummy agar
+       waktu respons seragam, lalu 401.
+    6. Jika password cocok, menandatangani JWT HS256 berisi sub (UUID admin), role,
+       username, dengan masa berlaku JWT_EXPIRES_IN (default '8h').
+    7. Respons 200 berisi token, expiresIn, dan profil admin.
+  Alur request terproteksi:
+    1. authenticate membaca header Authorization dengan pola /^Bearer\s+(\S+)$/i.
+    2. Token diverifikasi hanya dengan algoritma HS256 dan JWT_SECRET.
+    3. Payload wajib objek dengan sub berupa UUID.
+    4. Profil admin dimuat ulang dari tabel admins pada setiap request; jika akun sudah
+       dihapus, request ditolak 401.
+    5. req.admin diisi { id, username, email, fullName, role }.
+    6. authorize('admin') memeriksa req.admin.role ada di daftar peran yang diizinkan.
+  Sumber: backend/src/middlewares/auth.middleware.js fungsi extractBearerToken,
+          authenticate, authorize; backend/src/services/auth.service.js fungsi login;
+          backend/src/repositories/admin.repository.js fungsi findByIdentifier, findById.
+
+  FR-ARSI-014 Sistem harus menolak request tanpa token Bearer dengan 401
+      'Autentikasi diperlukan. Silakan login terlebih dahulu.'
+      Sumber: auth.middleware.js fungsi authenticate.
+  FR-ARSI-015 Sistem harus membedakan token kedaluwarsa (401 'Sesi Anda telah berakhir.
+      Silakan login kembali.') dari token tidak valid (401 'Token autentikasi tidak valid.').
+      Sumber: auth.middleware.js fungsi authenticate (cek err.name === 'TokenExpiredError').
+  FR-ARSI-016 Sistem harus menolak token milik admin yang sudah tidak ada di database
+      dengan 401. Sumber: auth.middleware.js fungsi authenticate; admin.repository.js findById.
+  FR-ARSI-017 Sistem harus menolak akses dengan 403 'Anda tidak memiliki hak akses untuk
+      tindakan ini.' jika peran tidak termasuk daftar yang diizinkan atau daftar kosong.
+      Sumber: auth.middleware.js fungsi authorize.
+  BR-ARSI-003 Hanya satu peran yang dikenal sistem, yaitu 'admin' (CHECK role IN ('admin')).
+      Seluruh 32 endpoint admin memakai authenticate + authorize('admin').
+      Sumber: backend/migrations/001_initial_schema.sql tabel admins; seluruh file
+      backend/src/routes/*.routes.js.
+  BR-ARSI-004 Endpoint publik (tanpa autentikasi) berjumlah 12: GET /api/health,
+      POST /api/auth/login, GET /api/news, GET /api/news/:slug, POST /api/contacts,
+      POST /api/ppdb/uploads, POST /api/ppdb/registrations, POST /api/ppdb/payment-proof,
+      GET /api/media/:id, GET /api/site-content, GET /api/gallery, GET /api/achievements.
+      Sisanya 32 endpoint wajib admin (auth/me 1, contacts 3, media 2, news 4, ppdb 6,
+      site-content admin 16). Jumlah 12 + 32 = 44.
+      Sumber: backend/src/routes/*.routes.js.
+
+==========================================================================
+4. REQUIREMENT PER MODUL
+==========================================================================
+
+--------------------------------------------------------------------------
+4.1 MODUL HEALTH
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/index.js; backend/src/controllers/health.controller.js
+
+4.1.1 Requirement fungsional
+  FR-HEALTH-001 Sistem harus menyediakan endpoint pemeriksaan kesehatan yang menjalankan
+      query 'SELECT 1 AS ok' ke PostgreSQL. Sumber: health.controller.js fungsi getHealth.
+  FR-HEALTH-002 Sistem harus mengembalikan status 'ok', database 'connected', dan
+      timestamp ISO jika query berhasil. Sumber: health.controller.js fungsi getHealth.
+
+4.1.2 Aturan bisnis
+  BR-HEALTH-001 Kegagalan koneksi database diteruskan ke errorHandler dan menghasilkan
+      500 dengan pesan generik (kecuali kode error pg terpetakan).
+      Sumber: health.controller.js (asyncHandler); error.middleware.js fungsi errorHandler.
+
+4.1.3 Endpoint
+  EP-01 GET /api/health
+    Auth            : Tidak
+    Role            : Publik
+    Rate limit      : Tidak ada
+    Parameter       : Tidak ada
+    Respons sukses  : 200 { success: true, message: 'Layanan berjalan dengan baik.',
+                      data: { status: 'ok', database: 'connected', timestamp } }
+    Kode error      : 500 (database tidak dapat dihubungi)
+
+4.1.4 Data
+  Tidak membaca tabel; hanya query konstanta.
+
+4.1.5 Alur
+  Utama : request -> query SELECT 1 -> 200.
+  Error : query gagal -> errorHandler -> 500.
+
+--------------------------------------------------------------------------
+4.2 MODUL AUTH
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/auth.routes.js; backend/src/controllers/auth.controller.js;
+backend/src/services/auth.service.js; backend/src/repositories/admin.repository.js;
+backend/src/validators/auth.validator.js; backend/src/middlewares/auth.middleware.js
+
+4.2.1 Requirement fungsional
+  FR-AUTH-001 Sistem harus mengizinkan admin login menggunakan username atau email
+      (tidak peka huruf besar/kecil) beserta password.
+      Sumber: admin.repository.js fungsi findByIdentifier (LOWER(username) = LOWER($1)
+      OR LOWER(email) = LOWER($1)).
+  FR-AUTH-002 Sistem harus memverifikasi password dengan bcrypt.compare terhadap
+      password_hash. Sumber: auth.service.js fungsi login.
+  FR-AUTH-003 Sistem harus menerbitkan JWT HS256 dengan klaim sub, role, username dan
+      masa berlaku dari JWT_EXPIRES_IN. Sumber: auth.service.js fungsi login.
+  FR-AUTH-004 Sistem harus mengembalikan token, expiresIn, dan profil admin
+      { id, username, email, fullName, role } tanpa password_hash.
+      Sumber: auth.service.js fungsi login, toAdminProfile.
+  FR-AUTH-005 Sistem harus menyediakan endpoint profil admin yang sedang login dari
+      data yang dimuat ulang oleh middleware authenticate.
+      Sumber: auth.controller.js fungsi getMe.
+
+4.2.2 Aturan bisnis dan validasi
+  BR-AUTH-001 identifier wajib string, di-trim, panjang 3 sampai 120 karakter.
+      Sumber: auth.validator.js loginSchema.
+  BR-AUTH-002 password wajib string, panjang 1 sampai 128 karakter (tidak di-trim).
+      Sumber: auth.validator.js loginSchema.
+  BR-AUTH-003 Pesan kegagalan login selalu sama ('Username/email atau password salah.')
+      baik akun tidak ada maupun password salah. Sumber: auth.service.js
+      konstanta INVALID_CREDENTIALS_MESSAGE.
+  BR-AUTH-004 Jika akun tidak ditemukan, sistem tetap menjalankan bcrypt.compare terhadap
+      hash dummy berbiaya 10 untuk menyamakan waktu respons.
+      Sumber: auth.service.js konstanta DUMMY_BCRYPT_HASH, fungsi login.
+  BR-AUTH-005 Login dibatasi 15 percobaan per jendela 15 menit (mode uji paksa: 3),
+      respons 429 'Terlalu banyak percobaan login. ...'.
+      Sumber: backend/src/middlewares/rateLimit.middleware.js loginRateLimiter.
+  BR-AUTH-006 Tidak ada endpoint logout, refresh token, registrasi admin, atau ganti
+      password di API. Akun admin dibuat/diperbarui hanya melalui script seed
+      (npm run db:seed) dengan variabel ADMIN_INITIAL_USERNAME, ADMIN_INITIAL_EMAIL,
+      ADMIN_INITIAL_PASSWORD, ADMIN_INITIAL_NAME; password minimal 8 karakter dan bukan
+      awalan 'ganti_'; di-hash bcrypt cost 12; ON CONFLICT (username) DO UPDATE.
+      Sumber: backend/src/routes/auth.routes.js (hanya 2 rute);
+      backend/seeds/run-seed.js fungsi seedInitialAdmin.
+
+4.2.3 Endpoint
+  EP-02 POST /api/auth/login
+    Auth            : Tidak
+    Role            : Publik
+    Middleware      : loginRateLimiter -> validate({ body: loginSchema }) -> login
+    Body (JSON)     :
+      identifier  string  wajib  trim, 3-120 karakter
+      password    string  wajib  1-128 karakter
+    Respons sukses  : 200 { success: true, message: 'Login berhasil.',
+                      data: { token, expiresIn, admin: { id, username, email,
+                      fullName, role } } }
+    Kode error      :
+      400 validasi gagal atau JSON tidak valid
+      401 kredensial salah
+      429 batas percobaan login terlampaui
+      500 kesalahan internal
+
+  EP-03 GET /api/auth/me
+    Auth            : Ya (Bearer JWT)
+    Role            : admin
+    Middleware      : authenticate -> authorize('admin') -> getMe
+    Parameter       : Tidak ada
+    Respons sukses  : 200 { success: true, message: 'Profil admin berhasil dimuat.',
+                      data: { admin: { id, username, email, fullName, role } } }
+    Kode error      : 401 (tanpa token, token tidak valid/kedaluwarsa, akun hilang),
+                      403 (peran tidak diizinkan), 500
+
+4.2.4 Data
+  Tabel admins (backend/migrations/001_initial_schema.sql):
+    id UUID PK default gen_random_uuid()
+    username VARCHAR(50) NOT NULL UNIQUE
+    email VARCHAR(120) NOT NULL UNIQUE
+    password_hash VARCHAR(255) NOT NULL
+    full_name VARCHAR(120) NOT NULL
+    role VARCHAR(20) NOT NULL DEFAULT 'admin' CHECK (role IN ('admin'))
+    created_at, updated_at TIMESTAMPTZ
+  Direferensikan oleh: ppdb_registrations.verified_by, news_articles.author_id,
+  media_assets.uploaded_by, site_settings.updated_by (semua ON DELETE SET NULL).
+  Tabel rate_limit_counters dipakai untuk penghitung percobaan login (bucket prefix 'login').
+
+4.2.5 Alur
+  Utama login : rate limit -> validasi -> cari admin -> bcrypt.compare -> sign JWT -> 200.
+  Error login : akun tidak ada -> compare dummy -> 401; password salah -> 401;
+                melebihi batas -> 429; body tidak valid -> 400.
+  Utama me    : authenticate -> authorize -> 200.
+  Error me    : header tidak ada/format salah -> 401; verifikasi gagal -> 401;
+                sub bukan UUID -> 401; admin tidak ditemukan -> 401; peran salah -> 403.
+
+--------------------------------------------------------------------------
+4.3 MODUL BERITA
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/news.routes.js; backend/src/controllers/news.controller.js;
+backend/src/services/news.service.js; backend/src/repositories/news.repository.js;
+backend/src/validators/news.validator.js
+
+4.3.1 Requirement fungsional
+  FR-BERITA-001 Sistem harus menampilkan daftar artikel yang dipublikasikan
+      (is_published = true) secara publik dengan paginasi, filter kategori, dan pencarian.
+      Sumber: news.repository.js fungsi findPublicArticles, executePaginatedNewsQuery.
+  FR-BERITA-002 Sistem harus mengurutkan daftar artikel berdasarkan published_date DESC
+      lalu id DESC. Sumber: news.repository.js fungsi executePaginatedNewsQuery.
+  FR-BERITA-003 Sistem harus, bila includeFeatured = true, menyertakan satu artikel
+      unggulan di meta.featured, yaitu artikel terbit dengan is_featured tertinggi lalu
+      tanggal terbaru (null jika tidak ada artikel terbit).
+      Sumber: news.service.js fungsi listPublicNews; news.repository.js
+      fungsi findFeaturedPublicArticle.
+  FR-BERITA-004 Sistem harus menampilkan detail artikel terbit berdasarkan slug beserta
+      maksimal 3 artikel terkait terbaru (selain artikel itu sendiri).
+      Sumber: news.service.js fungsi getPublicNewsBySlug; news.repository.js fungsi
+      findPublicArticleBySlug, findRelatedPublicArticles.
+  FR-BERITA-005 Sistem harus menyediakan daftar artikel untuk admin (termasuk draf) dengan
+      filter kategori, status published/draft, pencarian, dan paginasi, serta menyertakan
+      authorId. Sumber: news.repository.js fungsi findAdminArticles, mapAdminNewsArticle.
+  FR-BERITA-006 Sistem harus mengizinkan admin membuat artikel baru dalam satu transaksi.
+      Sumber: news.repository.js fungsi createArticle.
+  FR-BERITA-007 Sistem harus membuat slug otomatis dari judul bila slug tidak dikirim:
+      normalisasi NFD, hapus diakritik, huruf kecil, karakter non alfanumerik menjadi
+      '-', dipotong 165 karakter, fallback 'artikel', dan menambah sufiks -2, -3, ...
+      bila sudah dipakai. Sumber: news.repository.js fungsi slugifyTitle, resolveSlugForCreate.
+  FR-BERITA-008 Sistem harus mengisi chipClass otomatis dari kategori bila tidak dikirim
+      (Kegiatan: chip-sage, Pengumuman: chip-sun, Parenting: chip-peach, Prestasi:
+      chip-sun, fallback chip-sage). Sumber: news.service.js CATEGORY_CHIP_MAP, createArticle.
+  FR-BERITA-009 Sistem harus mengisi authorName otomatis dengan nama lengkap admin
+      (fallback 'Admin Sekolah') bila tidak dikirim, dan authorId dengan id admin.
+      Sumber: news.service.js fungsi createArticle.
+  FR-BERITA-010 Sistem harus mengizinkan pembaruan sebagian (partial update) artikel
+      dengan minimal satu kolom. Sumber: news.validator.js updateNewsSchema;
+      news.repository.js fungsi updateArticle, UPDATABLE_COLUMN_MAP.
+  FR-BERITA-011 Sistem harus memastikan hanya satu artikel berstatus unggulan dengan
+      menonaktifkan is_featured artikel lain saat sebuah artikel ditandai unggulan
+      (create maupun update). Sumber: news.repository.js fungsi createArticle, updateArticle.
+  FR-BERITA-012 Sistem harus menghapus artikel berdasarkan id.
+      Sumber: news.repository.js fungsi deleteArticleById.
+  FR-BERITA-013 Sistem harus menghapus aset media lama (/api/media/<uuid>) yang tidak lagi
+      direferensikan saat gambar artikel diganti atau artikel dihapus.
+      Sumber: news.repository.js fungsi updateArticle, deleteArticleById;
+      media.repository.js fungsi deleteMediaIfUnreferenced.
+
+4.3.2 Aturan bisnis dan validasi
+  BR-BERITA-001 Kategori yang valid: Kegiatan, Pengumuman, Parenting, Prestasi. Filter
+      publik/admin juga menerima 'Semua' (berarti tanpa filter).
+      Sumber: news.validator.js NEWS_CATEGORIES, PUBLIC_NEWS_CATEGORIES;
+      migrasi 001 CHECK kategori.
+  BR-BERITA-002 chipClass yang valid: chip-sage, chip-sun, chip-peach, chip-sky.
+      Sumber: news.validator.js NEWS_CHIP_CLASSES.
+  BR-BERITA-003 Judul 5-220 karakter; ringkasan 10-600; paragraf 1-30 item, tiap item
+      1-5000 karakter; slug maksimal 180, regex ^[a-z0-9]+(?:-[a-z0-9]+)*$;
+      imageAlt maksimal 250 (null diubah menjadi ''); placeholderLabel maksimal 100;
+      authorName 2-120. Sumber: news.validator.js titleField, excerptField, paragraphsField,
+      slugValueSchema, imageAltField, nullablePlaceholderField, authorNameField.
+  BR-BERITA-004 imageUrl opsional/nullable, maksimal 500 karakter, wajib diawali
+      http://, https://, assets/images/, /assets/images/, atau tepat /api/media/<uuid>,
+      dan tidak boleh mengandung '..'. Sumber: news.validator.js IMAGE_URL_SCHEME_REGEX,
+      nullableImageUrlField.
+  BR-BERITA-005 publishedDate format YYYY-MM-DD yang valid secara kalender; pada create,
+      jika kosong diisi tanggal hari ini zona Asia/Jakarta.
+      Sumber: news.validator.js isValidIsoDateString, getTodayDateString, createNewsSchema.
+  BR-BERITA-006 Default create: imageUrl null, imageAlt '', placeholderLabel null,
+      isFeatured false, isPublished true. Sumber: news.validator.js createNewsSchema.
+  BR-BERITA-007 Slug yang dikirim manual dan sudah dipakai menghasilkan 409. Penentuan
+      slug memakai pg_advisory_xact_lock(hashtext('news_slug:' || slug)).
+      Sumber: news.repository.js fungsi resolveSlugForCreate, updateArticle.
+  BR-BERITA-008 Paginasi publik: page >= 1 default 1, limit 1-50 default 4.
+      Paginasi admin: page >= 1 default 1, limit 1-100 default 10.
+      totalPages = 0 bila total 0, selain itu ceil(total/limit).
+      Sumber: news.validator.js publicListNewsQuerySchema, adminListNewsQuerySchema;
+      news.service.js listPublicNews, listAdminNews.
+  BR-BERITA-009 Pencarian publik memakai ILIKE pada title, excerpt, category; pencarian
+      admin juga mencakup author_name dan slug. Karakter !, %, _ di-escape dengan '!'.
+      Kata kunci maksimal 120 karakter. Sumber: news.repository.js fungsi
+      findPublicArticles, findAdminArticles, escapeLikePattern.
+  BR-BERITA-010 includeFeatured hanya menerima 'true'/'false' (atau boolean); kosong
+      dianggap false. Sumber: news.validator.js publicListNewsQuerySchema.
+  BR-BERITA-011 Endpoint detail publik hanya mengembalikan artikel is_published = true;
+      artikel draf menghasilkan 404. Sumber: news.repository.js findPublicArticleBySlug.
+  BR-BERITA-012 Endpoint admin berita tidak memakai adminCmsRateLimiter (berbeda dengan
+      endpoint CMS lain). Sumber: backend/src/routes/news.routes.js.
+
+4.3.3 Endpoint
+  EP-04 GET /api/news
+    Auth/Role       : Publik
+    Query           :
+      category         string   opsional  enum Semua|Kegiatan|Pengumuman|Parenting|Prestasi
+      search           string   opsional  trim, maks 120
+      page             integer  opsional  >= 1, default 1
+      limit            integer  opsional  1-50, default 4
+      includeFeatured  boolean  opsional  'true'|'false', default false
+    Respons sukses  : 200 data: array artikel publik; meta: { page, limit, total,
+                      totalPages, featured? }
+    Field artikel publik: id, slug, title, category, chipClass, excerpt, paragraphs,
+                      imageUrl, imageAlt, placeholderLabel, isFeatured, isPublished,
+                      publishedDate (YYYY-MM-DD), authorName, createdAt, updatedAt
+    Kode error      : 400, 500
+
+  EP-05 GET /api/news/:slug
+    Auth/Role       : Publik
+    Params          : slug string wajib, 1-180, regex slug
+    Respons sukses  : 200 data: { article, related: [maks 3 artikel] }
+    Kode error      : 400 (format slug), 404 'Artikel berita tidak ditemukan.', 500
+
+  EP-06 GET /api/admin/news
+    Auth/Role       : Bearer JWT / admin
+    Query           : category (opsional, enum termasuk Semua), status (opsional,
+                      published|draft), search (opsional, maks 120), page (default 1),
+                      limit (1-100, default 10)
+    Respons sukses  : 200 data: array artikel admin (field publik + authorId);
+                      meta: { page, limit, total, totalPages }
+    Kode error      : 400, 401, 403, 500
+
+  EP-07 POST /api/admin/news
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     :
+      title             string    wajib     5-220
+      slug              string    opsional  maks 180, regex slug (kosong = otomatis)
+      category          enum      wajib     Kegiatan|Pengumuman|Parenting|Prestasi
+      chipClass         enum      opsional  chip-sage|chip-sun|chip-peach|chip-sky
+      excerpt           string    wajib     10-600
+      paragraphs        string[]  wajib     1-30 item, tiap 1-5000
+      imageUrl          string    opsional  nullable, aturan BR-BERITA-004
+      imageAlt          string    opsional  maks 250, default ''
+      placeholderLabel  string    opsional  nullable, maks 100
+      isFeatured        boolean   opsional  default false
+      isPublished       boolean   opsional  default true
+      publishedDate     string    opsional  YYYY-MM-DD, default hari ini (Asia/Jakarta)
+      authorName        string    opsional  2-120
+    Respons sukses  : 201 'Artikel berita berhasil ditambahkan.' data: artikel admin
+    Kode error      : 400, 401, 403, 409 (slug dipakai), 500
+
+  EP-08 PUT /api/admin/news/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body (JSON)     : semua kolom EP-07 bersifat opsional, minimal satu terisi
+                      (pesan 'Minimal satu data artikel harus dikirim untuk diperbarui.')
+    Respons sukses  : 200 'Artikel berita berhasil diperbarui.' data: artikel admin
+    Kode error      : 400, 401, 403, 404, 409 (slug dipakai artikel lain), 500
+
+  EP-09 DELETE /api/admin/news/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Artikel berita berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 500
+
+4.3.4 Data
+  Tabel news_articles (migrasi 001):
+    id BIGINT IDENTITY PK; slug VARCHAR(180) UNIQUE; title VARCHAR(220);
+    category VARCHAR(30) CHECK 4 kategori; chip_class VARCHAR(30) default 'chip-sage';
+    excerpt TEXT; paragraphs TEXT[]; image_url TEXT; image_alt TEXT default '';
+    placeholder_label VARCHAR(100); is_featured BOOLEAN default false;
+    is_published BOOLEAN default true; published_date DATE default CURRENT_DATE;
+    author_name VARCHAR(120); author_id UUID FK admins(id) ON DELETE SET NULL;
+    created_at, updated_at.
+  Indeks: idx_news_published_date (is_published, published_date DESC, id DESC),
+          idx_news_category (category).
+  Relasi logis (tanpa FK): image_url berbentuk /api/media/<uuid> merujuk media_assets.id.
+
+4.3.5 Alur
+  Utama create : validasi -> service isi chipClass/authorName/authorId -> transaksi:
+                 advisory lock slug -> cek/generate slug -> (jika unggulan) unset
+                 unggulan lain -> INSERT -> 201.
+  Utama update : transaksi: SELECT ... FOR UPDATE -> (slug berubah) lock + cek duplikat
+                 -> (unggulan) unset lain -> UPDATE kolom yang dikirim -> hapus media lama
+                 bila tidak direferensikan -> 200.
+  Error        : slug duplikat -> 409; id tidak ada -> 404; validasi -> 400; error DB
+                 23505 -> 409 via PG_ERROR_MAP.
+
+--------------------------------------------------------------------------
+4.4 MODUL FASILITAS
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/siteContent.routes.js;
+backend/src/controllers/siteContent.controller.js (createFacility, updateFacility,
+deleteFacility); backend/src/services/siteContent.service.js;
+backend/src/repositories/siteContent.repository.js (createFacility, updateFacility,
+deleteFacility, listFacilities); backend/src/validators/siteContent.validator.js
+(createFacilitySchema, updateFacilitySchema)
+
+4.4.1 Requirement fungsional
+  FR-FASILITAS-001 Sistem harus mengizinkan admin menambah data fasilitas sekolah.
+      Sumber: siteContent.repository.js fungsi createFacility.
+  FR-FASILITAS-002 Sistem harus mengisi image_alt dengan judul fasilitas bila imageAlt
+      kosong. Sumber: siteContent.repository.js createFacility (imageAlt || title).
+  FR-FASILITAS-003 Sistem harus memverifikasi bahwa imageUrl berbentuk /api/media/<uuid>
+      benar-benar ada di media_assets dan menyimpan media_id-nya; URL non-media
+      menyimpan media_id null. Sumber: siteContent.repository.js fungsi resolveVerifiedMediaId.
+  FR-FASILITAS-004 Sistem harus mengizinkan pembaruan sebagian data fasilitas.
+      Sumber: siteContent.repository.js fungsi updateFacility.
+  FR-FASILITAS-005 Sistem harus menghapus fasilitas dan membersihkan media lama yang tidak
+      lagi direferensikan, baik saat update gambar maupun saat hapus.
+      Sumber: siteContent.repository.js fungsi updateFacility, deleteFacility.
+  FR-FASILITAS-006 Daftar fasilitas aktif untuk publik dan seluruh fasilitas untuk admin
+      disajikan melalui endpoint modul KONTEN (EP-13, EP-14), diurutkan sort_order ASC,
+      id ASC. Sumber: siteContent.service.js getPublicSiteContent, getAdminSiteContent;
+      siteContent.repository.js listFacilities.
+
+4.4.2 Aturan bisnis dan validasi
+  BR-FASILITAS-001 title 3-150 karakter (wajib saat create).
+  BR-FASILITAS-002 description 10-600 karakter (wajib saat create).
+  BR-FASILITAS-003 imageUrl nullable, maksimal 500, regex SAFE_IMAGE_URL_REGEX
+      (http(s)://, assets/images/, /assets/images/, atau tepat /api/media/<uuid>),
+      tanpa '..'. String kosong dinormalisasi menjadi null.
+  BR-FASILITAS-004 imageAlt maksimal 250, default ''.
+  BR-FASILITAS-005 placeholderIcon enum: trees, school, book-open, sparkles, building-2,
+      sun, heart; default trees.
+  BR-FASILITAS-006 sortOrder bilangan bulat 0-9999 (dikoersi dari string), default 0.
+  BR-FASILITAS-007 isActive boolean, default true.
+  BR-FASILITAS-008 Update wajib berisi minimal satu kolom ('Minimal satu kolom fasilitas
+      harus dikirim untuk diperbarui.').
+  BR-FASILITAS-009 Seluruh endpoint tulis dibatasi adminCmsRateLimiter: 120 request per
+      15 menit (uji paksa: 3), respons 429.
+  Sumber BR-FASILITAS-001 s.d. 008: siteContent.validator.js createFacilitySchema,
+  updateFacilitySchema, sortOrderSchema, ALLOWED_PLACEHOLDER_ICONS, SAFE_IMAGE_URL_REGEX.
+  Sumber BR-FASILITAS-009: rateLimit.middleware.js adminCmsRateLimiter;
+  siteContent.routes.js.
+
+4.4.3 Endpoint
+  EP-10 POST /api/admin/site-content/facilities
+    Auth/Role       : Bearer JWT / admin
+    Middleware      : authenticate -> authorize('admin') -> adminCmsRateLimiter -> validate
+    Body (JSON)     :
+      title            string   wajib     3-150
+      description      string   wajib     10-600
+      imageUrl         string   opsional  nullable, BR-FASILITAS-003, default null
+      imageAlt         string   opsional  maks 250, default ''
+      placeholderIcon  enum     opsional  default 'trees'
+      sortOrder        integer  opsional  0-9999, default 0
+      isActive         boolean  opsional  default true
+    Respons sukses  : 201 'Fasilitas sekolah berhasil ditambahkan.' data: { id, title,
+                      description, imageUrl, mediaId, imageAlt, placeholderIcon,
+                      sortOrder, isActive, createdAt, updatedAt }
+    Kode error      : 400 (validasi; 'Foto yang dipilih tidak ditemukan di penyimpanan
+                      media.'), 401, 403, 429, 500
+
+  EP-11 PUT /api/admin/site-content/facilities/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body            : kolom EP-10 opsional, minimal satu
+    Respons sukses  : 200 'Fasilitas sekolah berhasil diperbarui.' data: fasilitas
+    Kode error      : 400, 401, 403, 404 'Data fasilitas sekolah tidak ditemukan.', 429, 500
+
+  EP-12 DELETE /api/admin/site-content/facilities/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Fasilitas sekolah berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 429, 500
+
+4.4.4 Data
+  Tabel school_facilities (migrasi 003):
+    id BIGINT IDENTITY PK; title VARCHAR(150); description TEXT; image_url TEXT;
+    media_id UUID FK media_assets(id) ON DELETE SET NULL; image_alt VARCHAR(250)
+    default ''; placeholder_icon VARCHAR(40) default 'trees'; sort_order INTEGER
+    default 0; is_active BOOLEAN default true; created_at, updated_at.
+  Indeks: idx_facilities_active_order (is_active, sort_order, id).
+
+4.4.5 Alur
+  Utama : validasi -> transaksi -> verifikasi media -> INSERT/UPDATE/DELETE ->
+          hapus media lama bila tidak dipakai -> respons.
+  Error : media tidak ditemukan -> 400; id tidak ada -> 404; batas CMS -> 429.
+
+==========================================================================
+5. DEPENDENSI LINTAS MODUL
+==========================================================================
+5.1 AUTH -> dipakai oleh semua modul admin (BERITA, FASILITAS, KONTEN, MEDIA, SLIDE,
+    PPDB, KONTAK, GALERI, PRESTASI) melalui middleware authenticate dan authorize.
+    Sumber: backend/src/middlewares/auth.middleware.js.
+5.2 AUTH -> rate limiter (Anggota 4, NFR) dan tabel rate_limit_counters (Anggota 2).
+5.3 BERITA -> MEDIA (Anggota 2): extractMediaIdFromUrl, deleteMediaIfUnreferenced.
+    MEDIA juga menghitung referensi news_articles.image_url sebelum menghapus aset.
+    Sumber: news.repository.js; media.repository.js countMediaReferences.
+5.4 BERITA -> admins (author_id). Sumber: news.service.js createArticle.
+5.5 FASILITAS -> KONTEN (Anggota 2): daftar fasilitas hanya dapat dibaca melalui
+    GET /api/site-content dan GET /api/admin/site-content.
+5.6 FASILITAS -> MEDIA (Anggota 2): resolveVerifiedMediaId, mediaExists,
+    deleteMediaIfUnreferenced.
+5.7 Seluruh modul -> config/database.js, utils/response.js, middlewares/error.middleware.js.
+
+==========================================================================
+6. TEMUAN DAN RISIKO (urut dari paling kritis)
+==========================================================================
+Bagian ini memuat rekomendasi. Fakta pendukung disertai sumber.
+
+6.1 [Tinggi] Tidak ada mekanisme pencabutan token dan ganti password.
+    Fakta: JWT stateless berlaku sampai kedaluwarsa (default 8h); tidak ada endpoint
+    logout/ganti password; perubahan password hanya lewat seed yang menimpa hash.
+    Token lama tetap valid setelah password diganti karena authenticate tidak
+    memeriksa versi password. Sumber: auth.service.js login; auth.middleware.js
+    authenticate; run-seed.js seedInitialAdmin.
+    Rekomendasi: tambah kolom token_version/password_changed_at dan bandingkan dengan
+    klaim token; sediakan endpoint ganti password terproteksi.
+6.2 [Tinggi] Tidak ada pemisahan hak akses (RBAC tunggal).
+    Fakta: CHECK role IN ('admin'); semua 32 endpoint admin memakai authorize('admin').
+    Setiap akun admin dapat menghapus data PPDB, berita, dan konten.
+    Rekomendasi: bila operasional memerlukan, perluas peran (mis. operator PPDB,
+    editor konten) dan audit log aksi admin.
+6.3 [Sedang] Pembatasan login hanya per kunci rate limiter (default library: IP),
+    tanpa penguncian per akun. Serangan tersebar dari banyak IP tidak terhambat.
+    Sumber: rateLimit.middleware.js loginRateLimiter (keyGenerator tidak didefinisikan).
+    Rekomendasi: tambah penghitung gagal per identifier.
+6.4 [Sedang] Keunikan artikel unggulan hanya dijaga di aplikasi.
+    Fakta: tidak ada unique partial index untuk is_featured pada news_articles (berbeda
+    dengan gallery_items yang memiliki idx_gallery_single_home_featured), dan
+    createArticle tidak memakai advisory lock untuk proses unset unggulan; dua transaksi
+    bersamaan dapat menghasilkan lebih dari satu artikel unggulan.
+    Sumber: news.repository.js createArticle, updateArticle; migrasi 001.
+    Rekomendasi: unique partial index WHERE is_featured = true atau advisory lock.
+6.5 [Sedang] Endpoint admin berita tidak dibatasi adminCmsRateLimiter, tidak seperti
+    endpoint CMS lainnya. Sumber: news.routes.js. Rekomendasi: seragamkan.
+6.6 [Rendah] Runtime service konten mengimpor script seed (backend/seeds/run-seed.js)
+    untuk nilai default, sehingga bundel fungsi serverless ikut memuat bcryptjs, dotenv,
+    dan seluruh data seed. Sumber: siteContent.service.js baris require('../../seeds/run-seed').
+    Rekomendasi: pisahkan konstanta default ke modul konfigurasi tersendiri.
+6.7 [Rendah] Daftar halaman allowlist diduplikasi di server.js dan
+    scripts/build-static.js sehingga berisiko tidak sinkron.
+    Rekomendasi: satu sumber konstanta bersama.
+6.8 [Rendah] Fungsi escapeLikePattern dan isValidIsoDateString/getTodayDateString
+    diduplikasi di beberapa file (contact.repository.js, news.repository.js,
+    ppdb.repository.js, news.validator.js, ppdb.validator.js).
+    Rekomendasi: pindahkan ke utils.
+6.9 [Rendah] Pencarian berita memakai ILIKE '%kata%' tanpa indeks trigram; performa
+    menurun bila jumlah artikel besar. Sumber: news.repository.js findPublicArticles.
+
+==========================================================================
+7. ITEM TIDAK TERVERIFIKASI
+==========================================================================
+7.1 Kunci rate limiter login berbasis IP.
+    Alasan: kode tidak menetapkan keyGenerator; perilaku bergantung pada default
+    express-rate-limit v7 dan setelan 'trust proxy' 1.
+7.2 Kesesuaian 'trust proxy' 1 dengan jumlah proxy di depan aplikasi pada Vercel.
+    Alasan: bergantung pada infrastruktur, tidak dapat dipastikan dari kode.
+7.3 Prioritas Vercel antara berkas statis di dist/ dan rewrite "/(.*)" ke /api/index.js.
+    Alasan: perilaku platform Vercel, bukan kode aplikasi. Jika rewrite didahulukan,
+    halaman HTML akan dijawab 404 teks oleh app.js.
+7.4 Nilai JWT_EXPIRES_IN dan JWT_SECRET di lingkungan produksi.
+    Alasan: berasal dari variabel lingkungan; kode hanya memberi default '8h' dan
+    validasi panjang minimal 32 karakter.
+7.5 Cara frontend menyimpan token (sessionStorage/localStorage).
+    Alasan: di luar cakupan kode backend.
+7.6 Peruntukan halaman design-system.html di produksi.
+    Alasan: halaman ikut di-allowlist dan di-build, tetapi tujuan bisnisnya tidak
+    dijelaskan di kode.
+
+==========================================================================
+8. CHECKLIST KELENGKAPAN
+==========================================================================
+8.1 HEALTH    : ditemukan 1  | terdokumentasi 1  (EP-01)
+8.2 AUTH      : ditemukan 2  | terdokumentasi 2  (EP-02, EP-03)
+8.3 BERITA    : ditemukan 6  | terdokumentasi 6  (EP-04 s.d. EP-09)
+8.4 FASILITAS : ditemukan 3  | terdokumentasi 3  (EP-10 s.d. EP-12)
+8.5 Total     : ditemukan 12 | terdokumentasi 12 | selisih 0
+8.6 Rekap jumlah item dokumen ini:
+    FR : 43 (ARSI 17, HEALTH 2, AUTH 5, BERITA 13, FASILITAS 6)
+    BR : 32 (ARSI 4, HEALTH 1, AUTH 6, BERITA 12, FASILITAS 9)
+    Item tidak terverifikasi : 6

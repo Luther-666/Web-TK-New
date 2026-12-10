@@ -1,0 +1,24 @@
+/* Responsive refinements & breakpoint layouts (mobile-first) */
+
+@media (min-width: 640px) {
+  .facilities-track {
+    grid-auto-columns: calc(50% - 0.625rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .facilities-track {
+    grid-auto-columns: calc(33.333% - 0.875rem);
+  }
+}
+
+@media (max-width: 479px) {
+  .hero-highlight {
+    white-space: normal;
+  }
+
+  .floating-actions {
+    right: 1rem;
+    bottom: 1rem;
+  }
+}

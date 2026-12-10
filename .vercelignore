@@ -1,0 +1,9 @@
+.env
+.env.*
+.superpowers/
+.playwright-cli/
+docs/
+backend/tests/
+coverage/
+*.log
+dist/

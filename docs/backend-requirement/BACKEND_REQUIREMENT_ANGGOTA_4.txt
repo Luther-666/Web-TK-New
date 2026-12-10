@@ -1,0 +1,556 @@
+BACKEND REQUIREMENT - ANGGOTA 4
+Proyek : Website Resmi dan REST API Bustanul Athfal 'Aisyiyah Pacitan
+Versi  : aba-pacitan-website 1.0.0 (package.json)
+Dasar  : Analisis statis kode backend, bukan rancangan fitur baru
+
+==========================================================================
+1. IDENTITAS DOKUMEN
+==========================================================================
+1.1 Nama anggota   : Anggota 4 (nama diisi oleh tim)
+1.2 Modul milik    :
+    a. KONTAK    - 4 endpoint
+    b. GALERI    - 4 endpoint
+    c. PRESTASI  - 4 endpoint
+    Total        : 12 endpoint
+1.3 Tugas lintas modul: requirement non-fungsional global (keamanan, performa, logging,
+    error handling, konfigurasi environment, deployment) dan temuan risiko lintas modul.
+1.4 Konvensi ID: FR-[MODUL]-nnn, BR-[MODUL]-nnn. Kode modul: NFR, KONTAK, GALERI, PRESTASI.
+
+==========================================================================
+2. RINGKASAN TEKNIS HASIL DETEKSI
+==========================================================================
+2.1 Stack      : Node.js >= 20, Express 4, helmet 8, cors, express-rate-limit 7, zod.
+2.2 Database   : PostgreSQL via pg Pool (default maks 5 koneksi), store rate limit
+                 kustom di tabel rate_limit_counters.
+2.3 Auth       : JWT HS256 Bearer, peran tunggal 'admin' (rincian di dokumen Anggota 1).
+2.4 Deployment : Vercel, build statis ke dist/ + satu fungsi serverless api/index.js.
+
+==========================================================================
+3. TUGAS LINTAS MODUL: REQUIREMENT NON-FUNGSIONAL GLOBAL
+==========================================================================
+
+3.1 KEAMANAN
+  FR-NFR-001 Sistem harus mengirim header keamanan helmet dengan Content-Security-Policy
+      kustom (tanpa default helmet): default-src 'self'; script-src 'self' 'unsafe-inline'
+      https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline'
+      https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:;
+      img-src 'self' data: blob: https:; frame-src 'self' blob: https://www.google.com
+      https://maps.google.com; connect-src 'self'; object-src 'none'; base-uri 'self';
+      form-action 'self'; frame-ancestors 'self'; serta Cross-Origin-Resource-Policy
+      same-origin. Sumber: backend/src/app.js CSP_DIRECTIVES, createApp; server.js
+      createDevServer.
+  FR-NFR-002 Pada Vercel, sistem harus menambahkan header X-Content-Type-Options nosniff,
+      X-Frame-Options SAMEORIGIN, Referrer-Policy strict-origin-when-cross-origin, dan CSP
+      yang sama untuk semua path. Sumber: vercel.json "headers".
+  FR-NFR-003 Sistem harus menonaktifkan header X-Powered-By. Sumber: app.js
+      (app.disable('x-powered-by')); server.js.
+  FR-NFR-004 Sistem harus menerapkan CORS dinamis: izinkan request tanpa Origin,
+      request same-origin (protokol + host sama), dan origin yang terdaftar di
+      CORS_ORIGINS; selain itu tolak dengan 403 'Origin tidak diizinkan oleh kebijakan
+      CORS.' Metode yang diizinkan GET, POST, PUT, PATCH, DELETE, OPTIONS; header
+      Content-Type, Authorization, X-Requested-With, x-test-enforce-rate-limit;
+      credentials true. Sumber: app.js createApp (cors callback).
+  FR-NFR-005 Sistem harus membatasi ukuran body JSON dan urlencoded maksimal 512 KB;
+      kelebihan menghasilkan 413. Sumber: app.js; error.middleware.js (entity.too.large).
+  FR-NFR-006 Sistem harus memakai query berparameter untuk semua input pengguna dan
+      allowlist untuk nama kolom pengurutan/pembaruan dinamis. Sumber: seluruh
+      backend/src/repositories (SORT_COLUMN_MAP dan UPDATABLE_COLUMN_MAP sebagai contoh).
+  FR-NFR-007 Sistem harus menerapkan rate limiting berbasis PostgreSQL agar konsisten
+      antar instance serverless. Sumber: backend/src/middlewares/rateLimit.middleware.js
+      PostgresRateLimitStore.
+  BR-NFR-001 Konfigurasi rate limiter:
+      a. login        : 15 per 15 menit (uji paksa 3) - POST /api/auth/login
+      b. public-write : 20 per 60 menit (uji paksa 3) - POST /api/contacts,
+                        POST /api/ppdb/registrations, POST /api/ppdb/payment-proof
+      c. upload       : 30 per 60 menit (uji paksa 3) - POST /api/ppdb/uploads
+      d. admin-cms    : 120 per 15 menit (uji paksa 3) - endpoint tulis site-content dan
+                        media admin
+      Semua mengirim header RateLimit standar draft-7, tanpa header legacy, dan respons
+      429 JSON. Sumber: rateLimit.middleware.js createLimiter dan empat konstanta limiter.
+  BR-NFR-002 Rate limiting dilewati bila RATE_LIMIT_DISABLED bernilai true (default true
+      hanya pada NODE_ENV=test), kecuali request membawa header
+      x-test-enforce-rate-limit: 1 yang memakai batas uji paksa.
+      Sumber: rateLimit.middleware.js shouldSkipRateLimit, isTestEnforced; env.js loadEnv.
+  BR-NFR-003 Bila store PostgreSQL gagal, request tetap diloloskan (passOnStoreError:
+      true). Sumber: rateLimit.middleware.js createLimiter.
+  BR-NFR-004 Kunci bucket rate limit diberi prefix dan di-hash SHA-256 bila melebihi
+      200 karakter. Sumber: rateLimit.middleware.js buildBucketKey.
+  BR-NFR-005 JWT_SECRET wajib minimal 32 karakter di luar mode test dan tidak boleh
+      diawali 'ganti_', 'changeme', 'change_me', atau 'your-'/'your_' pada mode
+      production; aplikasi gagal start bila dilanggar. Sumber: env.js loadEnv,
+      PLACEHOLDER_JWT_SECRET_PATTERN.
+  BR-NFR-006 Pengunggahan berkas diverifikasi tiga lapis (ekstensi, MIME klien, magic
+      bytes); rincian di dokumen Anggota 3 bagian 3.1.
+
+3.2 PERFORMA
+  FR-NFR-008 Sistem harus memakai pool koneksi pg dengan max = DB_POOL_MAX (1-50,
+      default 5), idleTimeoutMillis 10000, connectionTimeoutMillis 10000, dan menggunakan
+      ulang pool antar invocation melalui globalThis. Sumber: config/database.js getPool;
+      env.js.
+  FR-NFR-009 Sistem harus menjalankan query hitung total, ringkasan, dan data halaman
+      secara paralel untuk daftar admin (kontak, berita, PPDB) dan agregasi konten.
+      Sumber: contact.repository.js listContacts; news.repository.js
+      executePaginatedNewsQuery; ppdb.repository.js findAdminRegistrations;
+      siteContent.service.js getPublicSiteContent.
+  FR-NFR-010 Sistem harus menyediakan indeks untuk pola akses utama (status + created_at,
+      is_active + sort_order, published_date, reset_at, dokumen yatim).
+      Sumber: migrasi 001, 002, 003, 005.
+  FR-NFR-011 Gambar media harus di-cache klien satu tahun (immutable) dengan validasi
+      ETag; endpoint konten publik memakai Cache-Control no-cache; data sensitif PPDB
+      memakai private, no-store. Sumber: media.controller.js; siteContent.controller.js;
+      ppdb.controller.js.
+
+3.3 ERROR HANDLING
+  FR-NFR-012 Sistem harus memetakan error menjadi respons JSON seragam dengan urutan:
+      a. AppError / error operasional -> statusCode dan message miliknya + errors
+      b. CORS -> 403
+      c. JSON rusak -> 400 'Format JSON pada request tidak valid.'
+      d. Payload terlalu besar -> 413
+      e. MulterError LIMIT_FILE_SIZE -> 413; Multer lain -> 400
+      f. ZodError -> 400 dengan errors per field
+      g. Kode PostgreSQL 22P02 -> 400, 23505 -> 409, 23503 -> 400
+      h. Lainnya -> 500 'Terjadi kesalahan internal pada server. Silakan coba beberapa
+         saat lagi.'
+      Sumber: backend/src/middlewares/error.middleware.js errorHandler, PG_ERROR_MAP.
+  FR-NFR-013 Sistem harus mengembalikan 404 JSON 'Endpoint API tidak ditemukan.' untuk
+      path /api yang tidak terdaftar dan 404 teks 'Halaman tidak ditemukan.' untuk path
+      lain. Sumber: error.middleware.js notFoundHandler; app.js createApp.
+  BR-NFR-007 Detail error internal (stack, pesan SQL) tidak dikirim ke klien.
+      Sumber: error.middleware.js errorHandler (cabang 500).
+
+3.4 LOGGING
+  FR-NFR-014 Sistem harus mencatat error tak terduga ke console.error dengan prefix
+      '[errorHandler]' dan hanya pesan error, kecuali pada NODE_ENV=test.
+      Sumber: error.middleware.js errorHandler.
+  FR-NFR-015 Sistem harus mencatat error pool PostgreSQL tak terduga ke console.error.
+      Sumber: config/database.js getPool (pool.on('error')).
+  BR-NFR-008 Tidak ada logging request/akses, request id, log terstruktur, atau
+      integrasi layanan observabilitas di kode. Script CLI (migrate, seed, setup, build,
+      server) memakai console.log/console.error. Sumber: seluruh backend/src;
+      package.json (tidak ada library logging).
+
+3.5 KONFIGURASI ENVIRONMENT
+  FR-NFR-016 Sistem harus memuat berkas .env di root proyek satu kali, lalu memvalidasi
+      variabel dengan zod dan menolak start bila tidak valid.
+      Sumber: backend/src/config/env.js loadEnv, rawEnvSchema.
+  BR-NFR-009 Daftar variabel (nama saja, nilai tidak dicantumkan):
+      a. NODE_ENV           : development|test|production, default development
+      b. PORT               : 1-65535, default 3000 (dev server)
+      c. DATABASE_URL       : wajib di luar test
+      d. DATABASE_URL_TEST  : dipakai pada test (fallback DATABASE_URL)
+      e. DB_SSL             : boolean flag, default false
+      f. DB_POOL_MAX        : 1-50, default 5
+      g. JWT_SECRET         : wajib, aturan BR-NFR-005
+      h. JWT_EXPIRES_IN     : default '8h'
+      i. CORS_ORIGINS       : daftar dipisah koma, default kosong
+      j. RATE_LIMIT_DISABLED: boolean flag, default true hanya saat test
+      k. ADMIN_INITIAL_USERNAME, ADMIN_INITIAL_EMAIL, ADMIN_INITIAL_PASSWORD,
+         ADMIN_INITIAL_NAME : hanya dipakai script seed
+      Sumber: env.js rawEnvSchema; .env.example; backend/seeds/run-seed.js.
+  BR-NFR-010 Flag boolean menerima true/1/yes dan false/0/no (tidak peka huruf); nilai
+      lain memakai default. Sumber: env.js parseBooleanFlag.
+  BR-NFR-011 Bila SSL aktif, koneksi memakai ssl { rejectUnauthorized: false } dan
+      parameter sslmode/ssl dihapus dari connection string.
+      Sumber: config/database.js resolveSslConfig, stripSslQueryParams.
+  BR-NFR-012 Berkas .env dan .env.* diabaikan git (kecuali .env.example) dan tidak ikut
+      diunggah ke Vercel. Sumber: .gitignore; .vercelignore.
+
+3.6 DEPLOYMENT
+  FR-NFR-017 Build Vercel harus menjalankan 'npm run build' dan menyajikan folder dist
+      sebagai output statis. Sumber: vercel.json buildCommand, outputDirectory;
+      scripts/build-static.js.
+  FR-NFR-018 Seluruh request /api/* (dan path lain yang tidak cocok berkas statis) harus
+      diarahkan ke fungsi api/index.js. Sumber: vercel.json rewrites; api/index.js.
+  FR-NFR-019 Folder docs, backend/tests, coverage, dist, log, dan berkas env dikecualikan
+      dari unggahan deploy. Sumber: .vercelignore.
+  FR-NFR-020 Migrasi database dijalankan manual melalui 'npm run db:migrate' (tidak
+      otomatis saat deploy). Sumber: package.json scripts; vercel.json (tidak ada hook
+      migrasi).
+  FR-NFR-021 Aplikasi harus mempercayai satu hop proxy (trust proxy 1) untuk
+      menentukan req.ip dan req.protocol. Sumber: app.js createApp.
+
+3.7 PENGUJIAN (fakta pendukung kualitas)
+  FR-NFR-022 Repository memiliki 75 kasus uji integrasi (vitest, pool forks, tanpa
+      paralel antar berkas, timeout 20 detik) yang menjalankan migrasi pada database
+      test dan TRUNCATE seluruh tabel sebelum skenario.
+      Sumber: vitest.config.js; backend/tests/helpers/db.helper.js ensureTestDbReady,
+      truncateAllTables; backend/tests/*.test.js.
+
+==========================================================================
+4. REQUIREMENT PER MODUL
+==========================================================================
+
+--------------------------------------------------------------------------
+4.1 MODUL KONTAK
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/contact.routes.js; backend/src/controllers/contact.controller.js;
+backend/src/services/contact.service.js; backend/src/repositories/contact.repository.js;
+backend/src/validators/contact.validator.js
+
+4.1.1 Requirement fungsional
+  FR-KONTAK-001 Sistem harus menerima pesan kontak dari pengunjung tanpa login dan
+      menyimpannya dengan status awal 'belum_dibaca'.
+      Sumber: contact.repository.js createContact; migrasi 001 default status.
+  FR-KONTAK-002 Sistem harus mengisi topik 'Lainnya' bila topik kosong atau tidak dikirim.
+      Sumber: contact.validator.js createContactSchema (topic default 'Lainnya').
+  FR-KONTAK-003 Sistem harus menampilkan daftar pesan kepada admin dengan filter status,
+      pencarian, dan paginasi, diurutkan created_at DESC, id DESC.
+      Sumber: contact.repository.js listContacts.
+  FR-KONTAK-004 Sistem harus menyertakan meta.summary jumlah total dan per status
+      (belum_dibaca, sudah_dibaca, ditindaklanjuti) dari seluruh tabel tanpa filter.
+      Sumber: contact.repository.js listContacts; contact.service.js listAdminContacts.
+  FR-KONTAK-005 Sistem harus mengizinkan admin mengubah status pesan dan memperbarui
+      updated_at. Sumber: contact.repository.js updateContactStatus.
+  FR-KONTAK-006 Sistem harus mengizinkan admin menghapus pesan.
+      Sumber: contact.repository.js deleteContactById.
+
+4.1.2 Aturan bisnis dan validasi
+  BR-KONTAK-001 senderName wajib 2-120; senderContact wajib 5-120 (bebas, tidak
+      divalidasi sebagai email/telepon); topic 2-80 opsional; message wajib 10-2000;
+      semua di-trim. Sumber: contact.validator.js createContactSchema.
+  BR-KONTAK-002 Status valid: belum_dibaca, sudah_dibaca, ditindaklanjuti; tanpa aturan
+      transisi. Sumber: contact.validator.js CONTACT_STATUSES, updateContactStatusSchema.
+  BR-KONTAK-003 Paginasi: page >= 1 default 1; limit 1-100 default 10; search maks 120;
+      totalPages 0 bila total 0. Sumber: contact.validator.js listContactQuerySchema;
+      contact.service.js listAdminContacts.
+  BR-KONTAK-004 Pencarian ILIKE pada sender_name, sender_contact, topic, message dengan
+      escape ! % _. Sumber: contact.repository.js listContacts, escapeLikePattern.
+  BR-KONTAK-005 POST publik dibatasi publicWriteRateLimiter 20/jam (bucket bersama PPDB).
+      Endpoint admin kontak tanpa rate limiter. Sumber: contact.routes.js.
+  BR-KONTAK-006 id pesan wajib bilangan bulat positif. Sumber: contact.validator.js
+      contactIdParamsSchema.
+
+4.1.3 Endpoint
+  EP-33 POST /api/contacts
+    Auth/Role       : Publik
+    Body (JSON)     :
+      senderName     string  wajib     2-120
+      senderContact  string  wajib     5-120
+      topic          string  opsional  2-80, default 'Lainnya'
+      message        string  wajib     10-2000
+    Respons sukses  : 201 'Pesan Anda berhasil dikirim dan tersimpan.' data: { id,
+                      senderName, senderContact, topic, message, status, createdAt,
+                      updatedAt }
+    Kode error      : 400, 403 (CORS), 429, 500
+
+  EP-34 GET /api/admin/contacts
+    Auth/Role       : Bearer JWT / admin
+    Query           : status (opsional enum), search (opsional, maks 120), page
+                      (default 1), limit (1-100, default 10)
+    Respons sukses  : 200 'Daftar pesan kontak berhasil dimuat.' data: array pesan;
+                      meta: { page, limit, total, totalPages, summary: { total,
+                      belum_dibaca, sudah_dibaca, ditindaklanjuti } }
+    Kode error      : 400, 401, 403, 500
+
+  EP-35 PATCH /api/admin/contacts/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body (JSON)     : status enum wajib
+    Respons sukses  : 200 'Status pesan kontak berhasil diperbarui.' data: pesan
+    Kode error      : 400, 401, 403, 404 'Pesan kontak tidak ditemukan.', 500
+
+  EP-36 DELETE /api/admin/contacts/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Pesan kontak berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 500
+
+4.1.4 Data
+  contact_messages (id BIGINT IDENTITY, sender_name, sender_contact, topic, message,
+  status CHECK 3 nilai default 'belum_dibaca', created_at, updated_at); indeks
+  idx_contact_status_created. Tanpa relasi ke tabel lain. Memakai rate_limit_counters.
+
+4.1.5 Alur
+  Utama publik : rate limit -> validasi -> INSERT -> 201.
+  Utama admin  : auth -> validasi -> query paralel (count, summary, rows) -> 200.
+  Error        : 400 validasi, 404 id tidak ada, 429 batas kirim.
+
+--------------------------------------------------------------------------
+4.2 MODUL GALERI
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/siteContent.routes.js;
+backend/src/controllers/siteContent.controller.js (getPublicGallery, createGalleryItem,
+updateGalleryItem, deleteGalleryItem); backend/src/services/siteContent.service.js;
+backend/src/repositories/siteContent.repository.js (listGalleryItems,
+enforceHomeGalleryInvariants, createGalleryItem, updateGalleryItem, deleteGalleryItem);
+backend/src/validators/siteContent.validator.js (publicGalleryQuerySchema,
+createGalleryItemSchema, updateGalleryItemSchema, galleryCategorySchema)
+
+4.2.1 Requirement fungsional
+  FR-GALERI-001 Sistem harus menampilkan foto galeri aktif secara publik, opsional
+      difilter per kategori, urut sort_order ASC, id ASC, dengan Cache-Control no-cache.
+      Sumber: siteContent.controller.js getPublicGallery; siteContent.service.js
+      getPublicGallery; siteContent.repository.js listGalleryItems.
+  FR-GALERI-002 Sistem harus memperlakukan kategori 'semua' atau kosong sebagai tanpa
+      filter. Sumber: siteContent.service.js getPublicGallery; siteContent.repository.js
+      listGalleryItems.
+  FR-GALERI-003 Sistem harus menormalisasi kategori menjadi slug (NFD, hapus diakritik,
+      huruf kecil, non alfanumerik menjadi '-') sehingga admin dapat membuat kategori baru
+      secara dinamis. Sumber: siteContent.validator.js normalizeCategorySlug;
+      migrasi 004.
+  FR-GALERI-004 Sistem harus mengizinkan admin menambah foto galeri dengan judul,
+      ringkasan, keterangan, kategori, gambar, teks alt, opsi tampil di beranda, opsi
+      unggulan beranda, badge beranda, urutan, dan status aktif.
+      Sumber: siteContent.repository.js createGalleryItem.
+  FR-GALERI-005 Sistem harus mengisi short_description dengan 140 karakter pertama
+      caption bila kosong, dan image_alt dengan judul bila kosong.
+      Sumber: siteContent.repository.js createGalleryItem.
+  FR-GALERI-006 Sistem harus menegakkan invariant beranda: item nonaktif otomatis tidak
+      tampil di beranda dan bukan unggulan; item unggulan otomatis tampil di beranda;
+      maksimal 5 item aktif tampil di beranda; hanya satu item unggulan (item unggulan lain
+      di-unset). Proses dikunci dengan pg_advisory_xact_lock(hashtext('cms_gallery_home')).
+      Sumber: siteContent.repository.js enforceHomeGalleryInvariants,
+      MAX_HOME_GALLERY_ITEMS.
+  FR-GALERI-007 Sistem harus mengizinkan pembaruan sebagian foto galeri dan selalu
+      menulis ulang is_active, show_on_home, is_home_featured hasil invariant.
+      Sumber: siteContent.repository.js updateGalleryItem.
+  FR-GALERI-008 Sistem harus menghapus foto galeri dan membersihkan media lama yang tidak
+      lagi dipakai (saat ganti gambar maupun hapus). Sumber: siteContent.repository.js
+      updateGalleryItem, deleteGalleryItem.
+  FR-GALERI-009 Sistem harus memverifikasi imageUrl /api/media/<uuid> ada di media_assets.
+      Sumber: siteContent.repository.js resolveVerifiedMediaId.
+
+4.2.2 Aturan bisnis dan validasi
+  BR-GALERI-001 title 3-150 wajib; shortDescription maks 220 default ''; caption 5-600
+      wajib; imageUrl wajib (requiredImageUrlSchema: 1-500, SAFE_IMAGE_URL_REGEX, tanpa
+      '..'); imageAlt maks 250 default ''; showOnHome dan isHomeFeatured boolean default
+      false; homeBadge maks 60 default ''; sortOrder 0-9999 default 0; isActive default
+      true. Sumber: siteContent.validator.js createGalleryItemSchema.
+  BR-GALERI-002 Kategori setelah normalisasi wajib 2-50 karakter, cocok
+      ^[a-z0-9]+(?:-[a-z0-9]+)*$, dan bukan 'semua' atau 'home' (dicadangkan sistem).
+      Database juga memeriksa panjang >= 2 dan regex yang sama.
+      Sumber: siteContent.validator.js galleryCategorySchema; migrasi 004.
+  BR-GALERI-003 Filter publik category opsional 2-50 karakter dengan regex slug yang sama.
+      Sumber: siteContent.validator.js publicGalleryQuerySchema.
+  BR-GALERI-004 Konstanta GALLERY_CATEGORIES (keagamaan, belajar, kreativitas, fasilitas,
+      kegiatan, ekstrakurikuler, prestasi, parenting) diekspor tetapi tidak dipakai untuk
+      membatasi input. Sumber: siteContent.validator.js GALLERY_CATEGORIES.
+  BR-GALERI-005 Melebihi 5 item beranda -> 400 'Maksimal 5 foto galeri yang dapat
+      ditampilkan di Beranda. Nonaktifkan opsi Tampil di Beranda pada salah satu foto lain
+      terlebih dahulu.' Sumber: siteContent.repository.js enforceHomeGalleryInvariants.
+  BR-GALERI-006 Keunikan item unggulan juga dijaga unique partial index
+      idx_gallery_single_home_featured. Sumber: migrasi 003.
+  BR-GALERI-007 Update minimal satu kolom. Endpoint tulis dibatasi adminCmsRateLimiter.
+      Sumber: siteContent.validator.js updateGalleryItemSchema; siteContent.routes.js.
+
+4.2.3 Endpoint
+  EP-37 GET /api/gallery
+    Auth/Role       : Publik
+    Query           : category string opsional (slug 2-50; 'semua' = semua)
+    Respons sukses  : 200 'Daftar foto galeri berhasil dimuat.' data: array { id, title,
+                      shortDescription, caption, category, imageUrl, mediaId, imageAlt,
+                      showOnHome, isHomeFeatured, homeBadge, sortOrder, isActive,
+                      createdAt, updatedAt }
+    Kode error      : 400, 500
+
+  EP-38 POST /api/admin/site-content/gallery
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     : title, caption, category, imageUrl (wajib); shortDescription,
+                      imageAlt, showOnHome, isHomeFeatured, homeBadge, sortOrder, isActive
+                      (opsional) sesuai BR-GALERI-001/002
+    Respons sukses  : 201 'Foto galeri berhasil ditambahkan.' data: item galeri
+    Kode error      : 400 (validasi, batas beranda, media tidak ditemukan), 401, 403, 409
+                      (bentrok unique), 429, 500
+
+  EP-39 PUT /api/admin/site-content/gallery/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body            : kolom EP-38 opsional, minimal satu
+    Respons sukses  : 200 'Foto galeri berhasil diperbarui.' data: item galeri
+    Kode error      : 400, 401, 403, 404 'Foto galeri tidak ditemukan.', 409, 429, 500
+
+  EP-40 DELETE /api/admin/site-content/gallery/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Foto galeri berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 429, 500
+
+4.2.4 Data
+  gallery_items (rincian di dokumen Anggota 2, T15); media_assets via media_id
+  (FK SET NULL) dan image_url.
+
+4.2.5 Alur
+  Utama create : validasi -> transaksi -> verifikasi media -> advisory lock beranda ->
+                 hitung item beranda -> unset unggulan lain -> INSERT -> 201.
+  Error        : batas beranda -> 400; media tidak ada -> 400; id tidak ada -> 404.
+
+--------------------------------------------------------------------------
+4.3 MODUL PRESTASI
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/siteContent.routes.js;
+backend/src/controllers/siteContent.controller.js (getPublicAchievements,
+createAchievement, updateAchievement, deleteAchievement); backend/src/services/siteContent.service.js;
+backend/src/repositories/siteContent.repository.js (listAchievements, createAchievement,
+updateAchievement, deleteAchievement); backend/src/validators/siteContent.validator.js
+(createAchievementSchema, updateAchievementSchema)
+
+4.3.1 Requirement fungsional
+  FR-PRESTASI-001 Sistem harus menampilkan prestasi aktif secara publik, urut
+      achievement_year DESC, sort_order ASC, id DESC, dengan Cache-Control no-cache.
+      Sumber: siteContent.controller.js getPublicAchievements; siteContent.repository.js
+      listAchievements.
+  FR-PRESTASI-002 Sistem harus mengizinkan admin menambah prestasi berisi nama kegiatan/
+      penghargaan, keterangan, tahun, kategori, foto opsional, teks alt, urutan, status.
+      Sumber: siteContent.repository.js createAchievement.
+  FR-PRESTASI-003 Sistem harus mengisi kategori 'Prestasi Sekolah' bila kosong dan
+      image_alt dengan judul bila kosong. Sumber: siteContent.repository.js createAchievement.
+  FR-PRESTASI-004 Sistem harus mengizinkan pembaruan sebagian dan penghapusan prestasi,
+      serta membersihkan media lama yang tidak lagi dipakai.
+      Sumber: siteContent.repository.js updateAchievement, deleteAchievement.
+  FR-PRESTASI-005 Sistem harus memverifikasi imageUrl /api/media/<uuid> ada di
+      media_assets. Sumber: siteContent.repository.js resolveVerifiedMediaId.
+  FR-PRESTASI-006 Tabel prestasi dibuat kosong (tanpa data contoh) dan prestasi aktif juga
+      disertakan pada GET /api/site-content. Sumber: migrasi 005 (komentar dan tidak ada
+      INSERT); siteContent.service.js getPublicSiteContent.
+
+4.3.2 Aturan bisnis dan validasi
+  BR-PRESTASI-001 title 3-180 wajib; description 5-1000 wajib; achievementYear wajib cocok
+      ^\d{4}(?:\/\d{4})?$ (contoh 2026 atau 2025/2026); category maks 60 default
+      'Prestasi Sekolah'; imageUrl nullable (SAFE_IMAGE_URL_REGEX) default null; imageAlt
+      maks 250 default ''; sortOrder 0-9999 default 0; isActive default true.
+      Sumber: siteContent.validator.js createAchievementSchema.
+  BR-PRESTASI-002 Update minimal satu kolom ('Minimal satu kolom prestasi harus dikirim
+      untuk diperbarui.'). Sumber: siteContent.validator.js updateAchievementSchema.
+  BR-PRESTASI-003 Pengurutan tahun bersifat teks (VARCHAR), bukan numerik.
+      Sumber: migrasi 005 (achievement_year VARCHAR(20)); listAchievements ORDER BY.
+  BR-PRESTASI-004 Endpoint tulis dibatasi adminCmsRateLimiter; GET publik tanpa batas.
+      Sumber: siteContent.routes.js.
+
+4.3.3 Endpoint
+  EP-41 GET /api/achievements
+    Auth/Role       : Publik
+    Parameter       : Tidak ada
+    Respons sukses  : 200 'Daftar prestasi sekolah berhasil dimuat.' data: array { id,
+                      title, description, achievementYear, category, imageUrl, mediaId,
+                      imageAlt, sortOrder, isActive, createdAt, updatedAt }
+    Kode error      : 500
+
+  EP-42 POST /api/admin/site-content/achievements
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     :
+      title            string   wajib     3-180
+      description      string   wajib     5-1000
+      achievementYear  string   wajib     YYYY atau YYYY/YYYY
+      category         string   opsional  maks 60, default 'Prestasi Sekolah'
+      imageUrl         string   opsional  nullable
+      imageAlt         string   opsional  maks 250
+      sortOrder        integer  opsional  0-9999
+      isActive         boolean  opsional  default true
+    Respons sukses  : 201 'Prestasi sekolah berhasil ditambahkan.' data: prestasi
+    Kode error      : 400, 401, 403, 429, 500
+
+  EP-43 PUT /api/admin/site-content/achievements/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body            : kolom EP-42 opsional, minimal satu
+    Respons sukses  : 200 'Prestasi sekolah berhasil diperbarui.' data: prestasi
+    Kode error      : 400, 401, 403, 404 'Data prestasi sekolah tidak ditemukan.', 429, 500
+
+  EP-44 DELETE /api/admin/site-content/achievements/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Prestasi sekolah berhasil dihapus.' data: { id }
+    Kode error      : 400, 401, 403, 404, 429, 500
+
+4.3.4 Data
+  school_achievements (rincian di dokumen Anggota 2, T16); media_assets via media_id.
+
+4.3.5 Alur
+  Utama : validasi -> transaksi -> verifikasi media -> INSERT/UPDATE/DELETE -> bersihkan
+          media lama -> respons.
+  Error : media tidak ada -> 400; id tidak ada -> 404; batas CMS -> 429.
+
+==========================================================================
+5. DEPENDENSI LINTAS MODUL
+==========================================================================
+5.1 KONTAK, GALERI, PRESTASI -> AUTH (Anggota 1) untuk endpoint admin.
+5.2 GALERI, PRESTASI -> MEDIA (Anggota 2): resolveVerifiedMediaId, mediaExists,
+    deleteMediaIfUnreferenced; MEDIA menghitung referensi gallery_items dan
+    school_achievements.
+5.3 GALERI, PRESTASI -> KONTEN (Anggota 2): galeri beranda (homeActivities) dan prestasi
+    aktif disertakan di GET /api/site-content; seluruh item di GET /api/admin/site-content.
+5.4 KONTAK <-> PPDB (Anggota 3): berbagi bucket rate limiter 'public-write'.
+5.5 NFR (rate limiter, error handler, env, CORS, helmet) dipakai oleh seluruh modul.
+
+==========================================================================
+6. TEMUAN DAN RISIKO (urut dari paling kritis)
+==========================================================================
+Bagian ini memuat rekap risiko lintas modul dan modul milik Anggota 4. Risiko spesifik
+modul lain dirinci di dokumen pemiliknya.
+
+6.1 [Tinggi] Rate limiting dapat mati diam-diam.
+    Fakta: passOnStoreError true meloloskan request bila tabel rate_limit_counters tidak
+    dapat diakses; RATE_LIMIT_DISABLED=true di produksi juga mematikan semua limiter.
+    Sumber: rateLimit.middleware.js createLimiter, shouldSkipRateLimit.
+    Rekomendasi: log peringatan saat store gagal; tolak start bila
+    RATE_LIMIT_DISABLED=true pada production.
+6.2 [Tinggi] Bucket 'public-write' dipakai bersama oleh kontak, pendaftaran PPDB, dan
+    bukti bayar. Satu wali yang mengirim beberapa pesan kontak dapat terblokir saat
+    mendaftar, dan sebaliknya. Sumber: contact.routes.js; ppdb.routes.js;
+    rateLimit.middleware.js publicWriteRateLimiter. Rekomendasi: pisahkan prefix per
+    endpoint.
+6.3 [Tinggi] Formulir publik tanpa proteksi bot (CAPTCHA/honeypot) hanya mengandalkan
+    rate limit per IP; spam kontak dan pendaftaran palsu mungkin terjadi.
+    Sumber: contact.routes.js; ppdb.routes.js. Rekomendasi: tambahkan proteksi bot.
+6.4 [Sedang] CSP mengizinkan script 'unsafe-inline' dan CDN Tailwind, melemahkan
+    perlindungan XSS. Sumber: app.js CSP_DIRECTIVES; vercel.json. Rekomendasi: build
+    Tailwind lokal dan pakai nonce/hash.
+6.5 [Sedang] SSL database memakai rejectUnauthorized: false sehingga sertifikat server
+    tidak diverifikasi (rentan MITM). Sumber: config/database.js resolveSslConfig.
+    Rekomendasi: sediakan CA sertifikat dan aktifkan verifikasi.
+6.6 [Sedang] Observabilitas minim: hanya console.error berisi pesan; tanpa request id,
+    stack trace, log akses, atau audit aksi admin. Sumber: error.middleware.js.
+    Rekomendasi: logger terstruktur dan audit log untuk operasi hapus/ubah status.
+6.7 [Sedang] Pool per instance serverless (default 5) dapat melipatgandakan jumlah koneksi
+    saat banyak instance aktif. Sumber: config/database.js getPool.
+    Rekomendasi: gunakan connection pooler (mode transaction) dan atur DB_POOL_MAX.
+6.8 [Sedang] Migrasi tidak otomatis saat deploy; kode baru dapat berjalan di atas skema
+    lama bila langkah manual terlewat. Sumber: package.json; vercel.json.
+6.9 [Sedang] senderContact pada kontak tidak divalidasi sebagai email atau nomor telepon,
+    sehingga admin bisa menerima kontak balik yang tidak dapat dihubungi.
+    Sumber: contact.validator.js createContactSchema.
+6.10 [Rendah] Header x-test-enforce-rate-limit diizinkan CORS di semua lingkungan;
+    efeknya hanya ketika limiter dinonaktifkan, namun mengekspos perilaku uji.
+    Sumber: app.js; rateLimit.middleware.js isTestEnforced.
+6.11 [Rendah] Endpoint GET publik (health, site-content, gallery, achievements, media,
+    news) tidak dibatasi rate limit dan masing-masing menyentuh database.
+6.12 [Rendah] Pengurutan prestasi berdasarkan teks tahun dapat tidak sesuai harapan untuk
+    format campuran (mis. '2026' vs '2025/2026'). Sumber: listAchievements.
+6.13 [Rendah] Kategori galeri bebas sehingga salah ketik membuat kategori baru (mis.
+    'keagamaan' vs 'keagaman'). Sumber: galleryCategorySchema.
+6.14 [Rendah] Error 'entity.too.large' dari JSON 512 KB dan file 2 MB memakai pesan
+    berbeda; dokumentasi API publik belum ada di repository (tidak ditemukan OpenAPI).
+
+==========================================================================
+7. ITEM TIDAK TERVERIFIKASI
+==========================================================================
+7.1 Nilai RATE_LIMIT_DISABLED, CORS_ORIGINS, DB_SSL, DB_POOL_MAX di produksi.
+    Alasan: berasal dari variabel lingkungan Vercel, tidak tersimpan di kode.
+7.2 Apakah header keamanan vercel.json dan helmet terkirim ganda atau saling menimpa
+    pada respons fungsi. Alasan: perilaku penggabungan header oleh platform Vercel.
+7.3 Kunci identitas rate limiter (IP klien sebenarnya) di belakang proxy Vercel.
+    Alasan: bergantung pada 'trust proxy' 1 dan topologi proxy platform.
+7.4 Batas waktu eksekusi dan memori fungsi serverless. Alasan: tidak dikonfigurasi di
+    vercel.json, mengikuti default akun/platform.
+7.5 Proses backup dan pemulihan database. Alasan: tidak ada script atau konfigurasi
+    backup di repository.
+
+==========================================================================
+8. CHECKLIST KELENGKAPAN
+==========================================================================
+8.1 KONTAK   : ditemukan 4  | terdokumentasi 4  (EP-33 s.d. EP-36)
+8.2 GALERI   : ditemukan 4  | terdokumentasi 4  (EP-37 s.d. EP-40)
+8.3 PRESTASI : ditemukan 4  | terdokumentasi 4  (EP-41 s.d. EP-44)
+8.4 Total    : ditemukan 12 | terdokumentasi 12 | selisih 0
+8.5 Rekonsiliasi seluruh repository:
+    Anggota 1 = 12 (EP-01 s.d. EP-12)
+    Anggota 2 = 11 (EP-13 s.d. EP-23)
+    Anggota 3 =  9 (EP-24 s.d. EP-32)
+    Anggota 4 = 12 (EP-33 s.d. EP-44)
+    Jumlah    = 44, sama dengan total endpoint API yang terdaftar di
+    backend/src/routes/*.routes.js (auth 2, contact 4, media 3, news 6, ppdb 9,
+    siteContent 19, health 1 di routes/index.js).
+8.6 Rekap jumlah item dokumen ini:
+    FR : 43 (NFR 22, KONTAK 6, GALERI 9, PRESTASI 6)
+    BR : 29 (NFR 12, KONTAK 6, GALERI 7, PRESTASI 4)
+    Item tidak terverifikasi : 5

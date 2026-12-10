@@ -1,0 +1,626 @@
+BACKEND REQUIREMENT - ANGGOTA 2
+Proyek : Website Resmi dan REST API Bustanul Athfal 'Aisyiyah Pacitan
+Versi  : aba-pacitan-website 1.0.0 (package.json)
+Dasar  : Analisis statis kode backend, bukan rancangan fitur baru
+
+==========================================================================
+1. IDENTITAS DOKUMEN
+==========================================================================
+1.1 Nama anggota   : Anggota 2 (nama diisi oleh tim)
+1.2 Modul milik    :
+    a. KONTEN  (pengaturan tampilan agregat: hero, sambutan kepala sekolah,
+                lorong & ruangan, agregasi konten publik/admin) - 5 endpoint
+    b. MEDIA   (penyimpanan dan penyajian gambar CMS)          - 3 endpoint
+    c. SLIDE   (slide banner hero)                              - 3 endpoint
+    Total      : 11 endpoint
+1.3 Tugas lintas modul: seluruh model data, skema database, ERD teks, relasi antar
+    tabel, dan riwayat migrasi.
+1.4 Konvensi ID: FR-[MODUL]-nnn, BR-[MODUL]-nnn. Kode modul: DATA, KONTEN, MEDIA, SLIDE.
+
+==========================================================================
+2. RINGKASAN TEKNIS HASIL DETEKSI
+==========================================================================
+2.1 Stack      : Node.js >= 20, Express 4, zod, multer (package.json).
+2.2 Database   : PostgreSQL via pg Pool, SQL mentah berparameter, tanpa ORM.
+                 Fungsi gen_random_uuid() dipakai sebagai default UUID.
+                 Sumber: backend/src/config/database.js; backend/migrations/*.sql.
+2.3 Auth       : JWT HS256 Bearer, peran tunggal 'admin' (detail di dokumen Anggota 1).
+2.4 Penyimpanan berkas: biner gambar disimpan di kolom BYTEA (media_assets.file_data,
+                 ppdb_documents.file_data), bukan object storage.
+
+==========================================================================
+3. TUGAS LINTAS MODUL: MODEL DATA DAN SKEMA DATABASE
+==========================================================================
+
+3.1 MEKANISME MIGRASI
+  FR-DATA-001 Sistem harus menjalankan berkas *.sql di backend/migrations secara urut
+      nama, masing-masing dalam transaksi, dan mencatat nama berkas yang sukses ke tabel
+      schema_migrations agar tidak dijalankan ulang.
+      Sumber: backend/migrations/run-migrations.js fungsi runMigrations.
+  FR-DATA-002 Sistem harus membatalkan (ROLLBACK) migrasi yang gagal dan meneruskan
+      error tanpa mencatatnya. Sumber: run-migrations.js fungsi runMigrations.
+  FR-DATA-003 Script setup harus membuat database dari DATABASE_URL dan
+      DATABASE_URL_TEST bila belum ada (melalui database 'postgres'), hanya menerima
+      nama database huruf/angka/garis bawah, dan bila role tidak memiliki hak CREATEDB
+      (kode 42501) cukup memeriksa bahwa database target dapat diakses.
+      Sumber: backend/migrations/setup-db.js fungsi ensureDatabaseExists, setupDatabases.
+  FR-DATA-004 Script seed harus bersifat idempoten: artikel berita ON CONFLICT (slug)
+      DO NOTHING; site_settings ON CONFLICT (key) DO NOTHING; hero_slides,
+      school_facilities, gallery_items hanya diisi bila tabel masih kosong; admin awal
+      ON CONFLICT (username) DO UPDATE.
+      Sumber: backend/seeds/run-seed.js fungsi seedNewsArticles, seedSiteContent,
+      seedInitialAdmin.
+
+3.2 RIWAYAT MIGRASI
+  001_initial_schema.sql : schema_migrations, admins, sequence ppdb_reg_seq,
+                           ppdb_registrations, ppdb_parents, ppdb_family_health,
+                           ppdb_disease_histories, ppdb_documents, news_articles,
+                           contact_messages, 7 indeks.
+  002_rate_limit_counters.sql : rate_limit_counters + indeks reset_at.
+  003_cms_media_and_content.sql : media_assets, site_settings, hero_slides,
+                           school_facilities, gallery_items, 5 indeks (termasuk unique
+                           partial idx_gallery_single_home_featured).
+  004_gallery_custom_categories.sql : kategori galeri diubah dari enum 4 nilai menjadi
+                           slug bebas VARCHAR(50) dengan CHECK panjang >= 2 dan regex
+                           ^[a-z0-9]+(?:-[a-z0-9]+)*$.
+  005_school_revision.sql : kolom registration_mode ('lengkap'|'ringkas', default
+                           'lengkap') dan nama_orang_tua di ppdb_registrations; 20 kolom
+                           legacy dijadikan nullable; doc_type diperluas ke 'bukti_bayar'
+                           (VARCHAR(20)); mime_type menerima image/webp; tabel
+                           school_achievements; update slogan hero default lama; insert
+                           default hallway_info (ON CONFLICT DO NOTHING).
+
+3.3 DAFTAR TABEL (16 tabel + 1 sequence)
+  Kolom ditulis: nama TIPE [batasan]. Sumber setiap tabel adalah berkas migrasi yang
+  disebut.
+
+  T01 schema_migrations (001; juga dibuat oleh run-migrations.js)
+      filename VARCHAR(255) PK; applied_at TIMESTAMPTZ default NOW()
+
+  T02 admins (001)
+      id UUID PK default gen_random_uuid(); username VARCHAR(50) NOT NULL UNIQUE;
+      email VARCHAR(120) NOT NULL UNIQUE; password_hash VARCHAR(255) NOT NULL;
+      full_name VARCHAR(120) NOT NULL; role VARCHAR(20) default 'admin'
+      CHECK (role IN ('admin')); created_at; updated_at
+
+  S01 ppdb_reg_seq (001) : SEQUENCE START 1 INCREMENT 1, dipakai membentuk reg_code.
+
+  T03 ppdb_registrations (001, diubah 005)
+      id UUID PK; reg_code VARCHAR(25) NOT NULL UNIQUE;
+      academic_year VARCHAR(9) default '2026/2027';
+      status VARCHAR(20) default 'baru' CHECK IN ('baru','verifikasi','diterima','ditolak');
+      admin_notes TEXT; verified_by UUID FK admins(id) ON DELETE SET NULL;
+      verified_at TIMESTAMPTZ;
+      registration_mode VARCHAR(20) NOT NULL default 'lengkap' CHECK IN ('lengkap','ringkas') [005];
+      nama_orang_tua VARCHAR(150) [005];
+      kelompok_belajar VARCHAR(20) CHECK IN ('kelompok-a','kelompok-b') [nullable sejak 005];
+      program_kelas, ukuran_hijau, ukuran_batik, ukuran_olga, penghasilan_sebulan,
+      rencana_bayar, saluran_bayar [nullable sejak 005]; email_ortu VARCHAR(120);
+      penandatangan_pernyataan CHECK IN ('Ayah','Ibu','Wali Lainnya') [nullable sejak 005];
+      persetujuan BOOLEAN NOT NULL default true CHECK (persetujuan = true);
+      nama_anak VARCHAR(150) NOT NULL; nama_panggilan VARCHAR(80);
+      nik_anak CHAR(16) [nullable sejak 005];
+      jenis_kelamin CHECK IN ('Laki-laki','Perempuan') [nullable sejak 005];
+      agama_anak, tempat_lahir, tanggal_lahir DATE [nullable sejak 005];
+      alamat_jalan TEXT NOT NULL; alamat_rt, alamat_rw, desa_kelurahan, kecamatan,
+      kabupaten [nullable sejak 005]; kode_pos VARCHAR(10);
+      no_whatsapp VARCHAR(25) NOT NULL; jumlah_saudara SMALLINT;
+      status_anak VARCHAR(40) default 'Orang Tua Lengkap' [nullable sejak 005];
+      asal_sekolah VARCHAR(150); created_at; updated_at
+      Indeks: idx_ppdb_nik_anak (nik_anak, academic_year);
+              idx_ppdb_status_created (status, created_at DESC)
+
+  T04 ppdb_parents (001)
+      id BIGINT IDENTITY PK; registration_id UUID NOT NULL FK ppdb_registrations(id)
+      ON DELETE CASCADE; parent_role VARCHAR(10) CHECK IN ('ayah','ibu','wali');
+      relation_status VARCHAR(60) NOT NULL; full_name VARCHAR(150) NOT NULL;
+      birth_place VARCHAR(100); birth_date DATE; nik CHAR(16); education VARCHAR(60);
+      occupation VARCHAR(120) NOT NULL; phone VARCHAR(25) NOT NULL;
+      UNIQUE (registration_id, parent_role)
+
+  T05 ppdb_family_health (001)
+      registration_id UUID PK FK ppdb_registrations(id) ON DELETE CASCADE;
+      35 kolom data rumah, pola makan, kemandirian, tidur, kandungan, ASI, kelainan,
+      bakat, penyakit (VARCHAR/SMALLINT/TEXT nullable); imunisasi TEXT[] NOT NULL
+      default '{}'; imunisasi_lainnya TEXT
+
+  T06 ppdb_disease_histories (001)
+      id BIGINT IDENTITY PK; registration_id UUID NOT NULL FK CASCADE;
+      jenis_penyakit VARCHAR(150) NOT NULL; waktu_menderita VARCHAR(80);
+      lama_menderita VARCHAR(80); sort_order SMALLINT default 0
+
+  T07 ppdb_documents (001, diubah 005)
+      id UUID PK; registration_id UUID FK ppdb_registrations(id) ON DELETE CASCADE
+      [NULL = unggahan belum diklaim]; doc_type VARCHAR(20) CHECK IN
+      ('akta','kk','foto','bukti_bayar'); original_name VARCHAR(255);
+      mime_type VARCHAR(50) CHECK IN ('application/pdf','image/jpeg','image/png',
+      'image/webp'); size_bytes INTEGER CHECK (> 0 AND <= 2097152);
+      sha256_checksum CHAR(64); upload_token_hash CHAR(64); file_data BYTEA NOT NULL;
+      created_at
+      Indeks: idx_ppdb_docs_registration (registration_id);
+              idx_ppdb_docs_orphan (created_at) WHERE registration_id IS NULL
+
+  T08 news_articles (001) - rincian di dokumen Anggota 1 bagian 4.3.4.
+      author_id UUID FK admins(id) ON DELETE SET NULL; slug UNIQUE.
+
+  T09 contact_messages (001)
+      id BIGINT IDENTITY PK; sender_name VARCHAR(120); sender_contact VARCHAR(120);
+      topic VARCHAR(80); message TEXT; status VARCHAR(20) default 'belum_dibaca'
+      CHECK IN ('belum_dibaca','sudah_dibaca','ditindaklanjuti'); created_at; updated_at
+      Indeks: idx_contact_status_created (status, created_at DESC)
+
+  T10 rate_limit_counters (002)
+      bucket_key VARCHAR(200) PK; hits INTEGER default 1; reset_at TIMESTAMPTZ NOT NULL
+      Indeks: idx_rate_limit_reset_at (reset_at)
+
+  T11 media_assets (003)
+      id UUID PK; original_name VARCHAR(255); mime_type VARCHAR(50) CHECK IN
+      ('image/jpeg','image/png','image/webp'); size_bytes INTEGER CHECK (> 0 AND
+      <= 2097152); sha256_checksum CHAR(64); file_data BYTEA NOT NULL;
+      uploaded_by UUID FK admins(id) ON DELETE SET NULL; created_at
+
+  T12 site_settings (003)
+      key VARCHAR(80) PK; value JSONB NOT NULL; updated_by UUID FK admins(id)
+      ON DELETE SET NULL; updated_at
+      Kunci yang dipakai kode: 'hero_content', 'principal_greeting', 'hallway_info'.
+
+  T13 hero_slides (003)
+      id BIGINT IDENTITY PK; image_url TEXT NOT NULL; media_id UUID FK
+      media_assets(id) ON DELETE SET NULL; alt_text VARCHAR(250) NOT NULL;
+      sort_order INTEGER default 0; is_active BOOLEAN default true; created_at; updated_at
+      Indeks: idx_hero_slides_active_order (is_active, sort_order, id)
+
+  T14 school_facilities (003) - rincian di dokumen Anggota 1 bagian 4.4.4.
+      media_id UUID FK media_assets(id) ON DELETE SET NULL.
+
+  T15 gallery_items (003, diubah 004)
+      id BIGINT IDENTITY PK; title VARCHAR(150); short_description VARCHAR(220)
+      default ''; caption TEXT; category VARCHAR(50) CHECK slug; image_url TEXT NOT NULL;
+      media_id UUID FK media_assets(id) ON DELETE SET NULL; image_alt VARCHAR(250);
+      show_on_home BOOLEAN default false; is_home_featured BOOLEAN default false;
+      home_badge VARCHAR(60) default ''; sort_order INTEGER; is_active BOOLEAN;
+      created_at; updated_at
+      Indeks: idx_gallery_active_order; idx_gallery_home (partial); UNIQUE
+              idx_gallery_single_home_featured (is_home_featured) WHERE
+              is_home_featured = true
+
+  T16 school_achievements (005)
+      id BIGINT IDENTITY PK; title VARCHAR(180); description TEXT;
+      achievement_year VARCHAR(20); category VARCHAR(60) default 'Prestasi Sekolah';
+      image_url TEXT; media_id UUID FK media_assets(id) ON DELETE SET NULL;
+      image_alt VARCHAR(250) default ''; sort_order INTEGER; is_active BOOLEAN;
+      created_at; updated_at
+      Indeks: idx_achievements_active_order (is_active, achievement_year DESC,
+              sort_order ASC, id DESC)
+
+3.4 ERD (BENTUK TEKS)
+  Notasi: A 1 ---< B berarti satu A memiliki banyak B; [FK, aksi hapus].
+
+  admins 1 ---< ppdb_registrations         [ppdb_registrations.verified_by, SET NULL]
+  admins 1 ---< news_articles              [news_articles.author_id, SET NULL]
+  admins 1 ---< media_assets               [media_assets.uploaded_by, SET NULL]
+  admins 1 ---< site_settings              [site_settings.updated_by, SET NULL]
+
+  ppdb_registrations 1 ---< ppdb_parents   [registration_id, CASCADE]
+                                            maks 1 baris per peran ayah/ibu/wali
+  ppdb_registrations 1 --- 0..1 ppdb_family_health [registration_id sebagai PK, CASCADE]
+  ppdb_registrations 1 ---< ppdb_disease_histories [registration_id, CASCADE]
+  ppdb_registrations 0..1 ---< ppdb_documents      [registration_id nullable, CASCADE]
+
+  media_assets 1 ---< hero_slides          [media_id, SET NULL]
+  media_assets 1 ---< school_facilities    [media_id, SET NULL]
+  media_assets 1 ---< gallery_items        [media_id, SET NULL]
+  media_assets 1 ---< school_achievements  [media_id, SET NULL]
+
+  Relasi logis tanpa foreign key (dijaga kode aplikasi):
+  media_assets ... news_articles.image_url = '/api/media/<id>'
+  media_assets ... site_settings.value->>'photoMediaId' atau value->>'photoUrl'
+                   (kunci principal_greeting dan hallway_info)
+  media_assets ... image_url pada hero_slides/school_facilities/gallery_items/
+                   school_achievements = '/api/media/<id>' (selain media_id)
+  Sumber relasi logis: backend/src/repositories/media.repository.js fungsi
+  countMediaReferences.
+
+  Tabel berdiri sendiri (tanpa relasi): schema_migrations, contact_messages,
+  rate_limit_counters.
+
+3.5 ATURAN DATA LINTAS TABEL
+  BR-DATA-001 Kunci primer memakai UUID untuk entitas sensitif/eksternal (admins,
+      ppdb_registrations, ppdb_documents, media_assets) dan BIGINT IDENTITY untuk
+      konten (news_articles, contact_messages, hero_slides, school_facilities,
+      gallery_items, school_achievements, ppdb_parents, ppdb_disease_histories).
+      Sumber: migrasi 001, 003, 005.
+  BR-DATA-002 Ukuran berkas biner dibatasi di level database maksimal 2.097.152 byte
+      (2 MB) dan lebih dari 0. Sumber: migrasi 001 dan 003 CHECK size_bytes.
+  BR-DATA-003 Penghapusan admin tidak menghapus data turunan, hanya mengosongkan
+      referensi (SET NULL). Penghapusan pendaftaran PPDB menghapus seluruh data anak
+      (orang tua, kesehatan, riwayat penyakit, dokumen) secara CASCADE.
+      Sumber: migrasi 001.
+  BR-DATA-004 Penghapusan media_assets langsung di database akan mengosongkan media_id
+      konten (SET NULL) namun image_url tetap berisi URL lama. Aplikasi mencegah hal ini
+      melalui penghitungan referensi sebelum hapus. Sumber: migrasi 003;
+      media.repository.js deleteMediaIfUnreferenced.
+  BR-DATA-005 Repository mengonversi kolom snake_case menjadi properti camelCase,
+      BIGINT menjadi Number, dan TIMESTAMPTZ menjadi string ISO.
+      Sumber: fungsi map* di backend/src/repositories/*.repository.js.
+
+==========================================================================
+4. REQUIREMENT PER MODUL
+==========================================================================
+
+--------------------------------------------------------------------------
+4.1 MODUL KONTEN
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/siteContent.routes.js;
+backend/src/controllers/siteContent.controller.js (getPublicSiteContent,
+getAdminSiteContent, updateHeroContent, updatePrincipalGreeting, updateHallwayInfo);
+backend/src/services/siteContent.service.js; backend/src/repositories/siteContent.repository.js
+(getSetting, upsertSetting, resolveVerifiedMediaId); backend/src/validators/siteContent.validator.js;
+backend/seeds/run-seed.js (INITIAL_HERO_CONTENT, INITIAL_PRINCIPAL_GREETING, INITIAL_HALLWAY_INFO)
+
+4.1.1 Requirement fungsional
+  FR-KONTEN-001 Sistem harus menyediakan satu endpoint publik yang mengembalikan seluruh
+      konten tampilan utama: hero, heroSlides aktif, principalGreeting, hallwayInfo,
+      facilities aktif, homeActivities (galeri tampil di beranda), dan achievements aktif.
+      Sumber: siteContent.service.js fungsi getPublicSiteContent.
+  FR-KONTEN-002 Sistem harus mengambil ketujuh sumber data publik secara paralel.
+      Sumber: siteContent.service.js getPublicSiteContent (Promise.all).
+  FR-KONTEN-003 Sistem harus menggabungkan nilai pengaturan dari database di atas nilai
+      default seed (shallow merge) untuk hero, principalGreeting, dan hallwayInfo; bila
+      baris belum ada, nilai default dipakai seluruhnya.
+      Sumber: siteContent.service.js getPublicSiteContent, getAdminSiteContent.
+  FR-KONTEN-004 Sistem harus membatasi homeActivities maksimal 5 item, diurutkan
+      is_home_featured DESC, sort_order ASC, id ASC, hanya item aktif dan show_on_home.
+      Sumber: siteContent.repository.js listGalleryItems (homeOnly, LIMIT 5).
+  FR-KONTEN-005 Sistem harus menyediakan endpoint admin yang mengembalikan seluruh data
+      CMS termasuk item nonaktif (heroSlides, facilities, galleryItems, achievements)
+      ditambah meta { homeActivitiesCount, maxHomeActivities: 5 }.
+      Sumber: siteContent.service.js getAdminSiteContent.
+  FR-KONTEN-006 Sistem harus mengizinkan admin mengganti seluruh teks hero (heading,
+      subtitle, primaryCtaLabel, secondaryCtaLabel, infoLine) dan menyimpannya pada
+      site_settings key 'hero_content'. Sumber: siteContent.service.js updateHeroContent.
+  FR-KONTEN-007 Sistem harus mengizinkan admin mengganti sambutan kepala sekolah
+      (photoUrl, photoAlt, name, role, heading, salutation, paragraphs) pada key
+      'principal_greeting'. Sumber: siteContent.service.js updatePrincipalGreeting.
+  FR-KONTEN-008 Sistem harus mengizinkan admin mengganti informasi lorong dan ruangan
+      (title, subtitle, photoUrl, photoAlt, rooms) pada key 'hallway_info'.
+      Sumber: siteContent.service.js updateHallwayInfo.
+  FR-KONTEN-009 Untuk key principal_greeting dan hallway_info, sistem harus memverifikasi
+      photoUrl /api/media/<uuid> ada di media_assets, menyimpan photoMediaId hasil
+      verifikasi (null bila bukan URL media), dan menghapus media foto lama yang tidak
+      lagi direferensikan. Sumber: siteContent.repository.js upsertSetting,
+      resolveVerifiedMediaId.
+  FR-KONTEN-010 Sistem harus mencatat updated_by (id admin) dan updated_at setiap upsert
+      pengaturan. Sumber: siteContent.repository.js upsertSetting.
+  FR-KONTEN-011 Respons publik /api/site-content harus memakai header
+      Cache-Control: no-cache. Sumber: siteContent.controller.js getPublicSiteContent.
+
+4.1.2 Aturan bisnis dan validasi
+  BR-KONTEN-001 Hero: heading 5-180, subtitle 10-500, primaryCtaLabel 2-80,
+      secondaryCtaLabel 2-80, infoLine 2-120; semua wajib.
+      Sumber: siteContent.validator.js updateHeroContentSchema.
+  BR-KONTEN-002 Sambutan: name 3-150, role 3-120, heading 5-180, salutation 3-140 wajib;
+      paragraphs 1-10 item, tiap 1-2000; photoUrl nullable (SAFE_IMAGE_URL_REGEX,
+      maks 500, tanpa '..'), default null; photoAlt maks 250, default
+      'Foto Kepala Bustanul Athfal Aisyiyah Pacitan'.
+      Sumber: siteContent.validator.js updatePrincipalGreetingSchema.
+  BR-KONTEN-003 Lorong: title 3-160, subtitle 10-600 wajib; rooms 1-12 item dengan
+      name 2-120 wajib, tag maks 60 default '', description 5-400 wajib; photoUrl
+      nullable default null; photoAlt maks 250 dengan default bawaan.
+      Sumber: siteContent.validator.js updateHallwayInfoSchema, hallwayRoomSchema.
+  BR-KONTEN-004 Operasi PUT bersifat penggantian penuh objek (bukan patch); kolom yang
+      tidak dikirim akan hilang dari JSONB kecuali punya default di skema, namun saat
+      dibaca tetap tertutup oleh nilai default seed melalui merge.
+      Sumber: siteContent.repository.js upsertSetting (nextValue = { ...value });
+      siteContent.service.js merge default.
+  BR-KONTEN-005 Semua endpoint tulis KONTEN dibatasi adminCmsRateLimiter 120 request/15
+      menit (uji paksa 3). Sumber: siteContent.routes.js; rateLimit.middleware.js.
+  BR-KONTEN-006 Upsert dilakukan dalam transaksi dengan SELECT ... FOR UPDATE pada baris
+      key. Sumber: siteContent.repository.js upsertSetting.
+
+4.1.3 Endpoint
+  EP-13 GET /api/site-content
+    Auth/Role       : Publik
+    Parameter       : Tidak ada
+    Respons sukses  : 200 'Konten tampilan utama berhasil dimuat.' data: { hero,
+                      heroSlides[], principalGreeting, hallwayInfo, facilities[],
+                      homeActivities[], achievements[] }
+    Header          : Cache-Control: no-cache
+    Kode error      : 500
+
+  EP-14 GET /api/admin/site-content
+    Auth/Role       : Bearer JWT / admin (tanpa rate limiter CMS)
+    Respons sukses  : 200 'Data pengaturan tampilan berhasil dimuat.' data: { hero,
+                      heroSlides[], principalGreeting, hallwayInfo, facilities[],
+                      galleryItems[], achievements[], meta: { homeActivitiesCount,
+                      maxHomeActivities } }
+    Kode error      : 401, 403, 500
+
+  EP-15 PUT /api/admin/site-content/hero
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     : heading, subtitle, primaryCtaLabel, secondaryCtaLabel, infoLine
+                      (string, semua wajib, panjang sesuai BR-KONTEN-001)
+    Respons sukses  : 200 'Teks banner utama berhasil diperbarui.' data: nilai JSONB tersimpan
+    Kode error      : 400, 401, 403, 429, 500
+
+  EP-16 PUT /api/admin/site-content/principal
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     : photoUrl (opsional, nullable), photoAlt (opsional), name, role,
+                      heading, salutation (wajib), paragraphs (string[] wajib 1-10)
+    Respons sukses  : 200 'Sambutan kepala sekolah berhasil diperbarui.' data: nilai
+                      tersimpan termasuk photoMediaId
+    Kode error      : 400 (termasuk 'Foto yang dipilih tidak ditemukan di penyimpanan
+                      media.'), 401, 403, 429, 500
+
+  EP-17 PUT /api/admin/site-content/hallway
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     : title, subtitle (wajib), photoUrl (opsional, nullable), photoAlt
+                      (opsional), rooms (array 1-12 objek { name, tag?, description })
+    Respons sukses  : 200 'Informasi lorong dan ruangan kelas berhasil diperbarui.'
+                      data: nilai tersimpan termasuk photoMediaId
+    Kode error      : 400, 401, 403, 429, 500
+
+4.1.4 Data
+  site_settings (key, value JSONB, updated_by, updated_at) untuk tiga key di atas.
+  Membaca hero_slides, school_facilities, gallery_items, school_achievements untuk
+  agregasi. Memakai media_assets untuk verifikasi foto.
+
+4.1.5 Alur
+  Utama publik : Promise.all 7 query -> merge default -> 200.
+  Utama update : validasi -> transaksi: lock key -> (principal/hallway) verifikasi media
+                 -> INSERT ... ON CONFLICT DO UPDATE -> hapus media lama tak terpakai -> 200.
+  Error        : media tidak ditemukan -> 400 (transaksi rollback); validasi -> 400;
+                 batas CMS -> 429.
+
+--------------------------------------------------------------------------
+4.2 MODUL MEDIA
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/media.routes.js (mediaIdParamsSchema);
+backend/src/controllers/media.controller.js; backend/src/services/media.service.js;
+backend/src/repositories/media.repository.js; backend/src/middlewares/mediaUpload.middleware.js
+
+4.2.1 Requirement fungsional
+  FR-MEDIA-001 Sistem harus mengizinkan admin mengunggah satu berkas gambar per request
+      melalui multipart field 'file'. Sumber: mediaUpload.middleware.js uploadSingleImageFile.
+  FR-MEDIA-002 Sistem harus menghitung checksum SHA-256 berkas dan menyimpan biner,
+      nama asli tersanitasi, MIME hasil deteksi, ukuran, dan id admin pengunggah ke
+      media_assets. Sumber: media.service.js uploadImageAsset; media.repository.js
+      createMediaAsset.
+  FR-MEDIA-003 Sistem harus mengembalikan URL publik '/api/media/<uuid>' untuk setiap
+      aset yang berhasil diunggah. Sumber: media.repository.js buildMediaUrl, createMediaAsset.
+  FR-MEDIA-004 Sistem harus menyajikan biner gambar secara publik berdasarkan UUID dengan
+      header Content-Type, Content-Length, ETag (checksum), Cache-Control 'public,
+      max-age=31536000, immutable', X-Content-Type-Options nosniff, dan
+      Cross-Origin-Resource-Policy same-origin. Sumber: media.controller.js servePublicMedia.
+  FR-MEDIA-005 Sistem harus mengembalikan 304 tanpa body bila header If-None-Match
+      memuat ETag yang sama. Sumber: media.controller.js servePublicMedia.
+  FR-MEDIA-006 Sistem harus mengizinkan admin menghapus aset media hanya bila tidak
+      direferensikan oleh konten mana pun. Sumber: media.service.js deleteUnusedMedia;
+      media.repository.js deleteMediaIfUnreferenced.
+  FR-MEDIA-007 Sistem harus menghitung referensi media dari 6 sumber: hero_slides,
+      school_facilities, gallery_items, school_achievements (media_id atau image_url),
+      site_settings (value->>'photoMediaId' atau value->>'photoUrl'), news_articles
+      (image_url). Sumber: media.repository.js countMediaReferences.
+  FR-MEDIA-008 Sistem harus menyediakan utilitas pembersihan media otomatis yang dipanggil
+      modul lain saat gambar konten diganti atau konten dihapus.
+      Sumber: media.repository.js deleteMediaIfUnreferenced; pemanggil di
+      news.repository.js dan siteContent.repository.js.
+
+4.2.2 Aturan bisnis dan validasi
+  BR-MEDIA-001 Format yang diterima hanya JPG/JPEG, PNG, WebP. Tiga pemeriksaan harus
+      konsisten: ekstensi nama berkas, MIME dari klien, dan magic bytes (FF D8 FF;
+      89 50 4E 47 0D 0A 1A 0A; 'RIFF'....'WEBP'). Bila tidak, 415 'Format foto harus
+      JPG, PNG, atau WebP yang valid.' Sumber: mediaUpload.middleware.js
+      verifyImageFileBuffer, detectImageMimeFromMagicBytes, EXTENSION_IMAGE_MIME_MAP.
+  BR-MEDIA-002 Ukuran maksimal 2 MB (2.097.152 byte); multer menolak dengan
+      LIMIT_FILE_SIZE -> 413 'Ukuran berkas melebihi batas maksimal 2 MB.'; pemeriksaan
+      ulang di middleware -> 413 'Ukuran foto melebihi batas maksimal 2 MB.'
+      Sumber: mediaUpload.middleware.js MAX_MEDIA_IMAGE_BYTES; error.middleware.js.
+  BR-MEDIA-003 Hanya 1 berkas per request (limits.files = 1); lebih dari itu ->
+      400 'Format atau jumlah berkas unggahan tidak valid.'
+      Sumber: mediaUpload.middleware.js multerImageUpload; error.middleware.js.
+  BR-MEDIA-004 Berkas kosong atau field 'file' tidak ada -> 400 'Berkas foto wajib
+      diunggah dan tidak boleh kosong.' Sumber: mediaUpload.middleware.js verifyImageFileBuffer.
+  BR-MEDIA-005 Nama asli disanitasi: hanya basename, hapus karakter kontrol, ganti
+      / " \ < > | : * ? menjadi '_', rapikan spasi, maksimal 255 karakter dengan ekstensi
+      dipertahankan, fallback 'dokumen'. Sumber: upload.middleware.js sanitizeOriginalName.
+  BR-MEDIA-006 id media pada params wajib UUID valid; selain itu 400 'Format ID media
+      tidak valid.' Sumber: media.routes.js mediaIdParamsSchema.
+  BR-MEDIA-007 Media yang masih dipakai -> 409 'Gambar ini masih digunakan pada konten
+      website sehingga tidak dapat dihapus.' Sumber: media.service.js deleteUnusedMedia.
+  BR-MEDIA-008 Unggah dan hapus media dibatasi adminCmsRateLimiter 120/15 menit.
+      GET media publik tidak dibatasi. Sumber: media.routes.js.
+
+4.2.3 Endpoint
+  EP-18 GET /api/media/:id
+    Auth/Role       : Publik
+    Params          : id UUID wajib
+    Header request  : If-None-Match opsional
+    Respons sukses  : 200 body biner gambar (bukan JSON) dengan header pada FR-MEDIA-004;
+                      304 tanpa body bila ETag cocok
+    Kode error      : 400 (UUID tidak valid), 404 'Berkas gambar tidak ditemukan.', 500
+
+  EP-19 POST /api/admin/media
+    Auth/Role       : Bearer JWT / admin
+    Middleware      : authenticate -> authorize -> adminCmsRateLimiter ->
+                      uploadSingleImageFile -> verifyImageFileBuffer -> uploadAdminMedia
+    Body            : multipart/form-data, field 'file' (wajib, 1 berkas, JPG/PNG/WebP,
+                      maks 2 MB)
+    Respons sukses  : 201 'Foto berhasil diunggah.' data: { id, url, originalName,
+                      mimeType, sizeBytes, sha256Checksum, createdAt }
+    Kode error      : 400, 401, 403, 413, 415, 429, 500
+
+  EP-20 DELETE /api/admin/media/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id UUID wajib
+    Respons sukses  : 200 'Berkas foto yang tidak terpakai berhasil dihapus.'
+                      data: { id, deleted }
+    Kode error      : 400, 401, 403, 404, 409, 429, 500
+
+4.2.4 Data
+  media_assets (T11) sebagai tabel utama; membaca hero_slides, school_facilities,
+  gallery_items, school_achievements, site_settings, news_articles untuk hitung referensi.
+
+4.2.5 Alur
+  Utama unggah : auth -> rate limit -> multer (memori) -> verifikasi ukuran/format ->
+                 SHA-256 -> INSERT -> 201.
+  Utama sajikan: validasi UUID -> SELECT biner -> set header -> 304 atau 200.
+  Utama hapus  : cek ada (404) -> hitung referensi (409 bila > 0) -> DELETE -> 200.
+  Error        : 413 ukuran, 415 format, 400 field kosong/jumlah berkas.
+
+--------------------------------------------------------------------------
+4.3 MODUL SLIDE
+--------------------------------------------------------------------------
+Sumber utama: backend/src/routes/siteContent.routes.js;
+backend/src/controllers/siteContent.controller.js (createHeroSlide, updateHeroSlide,
+deleteHeroSlide); backend/src/services/siteContent.service.js;
+backend/src/repositories/siteContent.repository.js (listHeroSlides, createHeroSlide,
+updateHeroSlide, deleteHeroSlide); backend/src/validators/siteContent.validator.js
+(createHeroSlideSchema, updateHeroSlideSchema)
+
+4.3.1 Requirement fungsional
+  FR-SLIDE-001 Sistem harus mengizinkan admin menambah slide banner hero berisi gambar,
+      teks alternatif, urutan, dan status aktif. Sumber: siteContent.repository.js
+      createHeroSlide.
+  FR-SLIDE-002 Sistem harus memverifikasi gambar /api/media/<uuid> ada dan menyimpan
+      media_id. Sumber: siteContent.repository.js resolveVerifiedMediaId.
+  FR-SLIDE-003 Sistem harus mengizinkan pembaruan sebagian slide.
+      Sumber: siteContent.repository.js updateHeroSlide.
+  FR-SLIDE-004 Sistem harus menjamin minimal satu slide aktif tetap ada: menolak
+      penonaktifan maupun penghapusan slide aktif terakhir.
+      Sumber: siteContent.repository.js updateHeroSlide, deleteHeroSlide.
+  FR-SLIDE-005 Sistem harus menghapus media lama yang tidak lagi dipakai saat gambar
+      slide diganti atau slide dihapus. Sumber: siteContent.repository.js updateHeroSlide,
+      deleteHeroSlide.
+  FR-SLIDE-006 Daftar slide aktif (publik) dan seluruh slide (admin) disajikan melalui
+      modul KONTEN, urut sort_order ASC, id ASC. Sumber: siteContent.repository.js
+      listHeroSlides; siteContent.service.js.
+
+4.3.2 Aturan bisnis dan validasi
+  BR-SLIDE-001 imageUrl wajib saat create, 1-500 karakter, SAFE_IMAGE_URL_REGEX, tanpa
+      '..'. Sumber: siteContent.validator.js requiredImageUrlSchema.
+  BR-SLIDE-002 altText wajib saat create, 3-250 karakter.
+  BR-SLIDE-003 sortOrder 0-9999 default 0; isActive boolean default true.
+  BR-SLIDE-004 Update minimal satu kolom ('Minimal satu kolom slide harus dikirim untuk
+      diperbarui.'). Sumber BR-SLIDE-002 s.d. 004: siteContent.validator.js
+      createHeroSlideSchema, updateHeroSlideSchema.
+  BR-SLIDE-005 Penonaktifan slide aktif terakhir -> 400 'Minimal harus ada 1 slide banner
+      utama yang aktif.'; penghapusan slide aktif terakhir -> 400 'Slide banner aktif
+      terakhir tidak dapat dihapus agar tampilan utama tidak kosong.' Pemeriksaan
+      dilakukan dengan mengunci seluruh baris hero_slides (SELECT ... FOR UPDATE tanpa
+      WHERE). Sumber: siteContent.repository.js updateHeroSlide, deleteHeroSlide.
+  BR-SLIDE-006 Endpoint tulis dibatasi adminCmsRateLimiter. Sumber: siteContent.routes.js.
+
+4.3.3 Endpoint
+  EP-21 POST /api/admin/site-content/hero-slides
+    Auth/Role       : Bearer JWT / admin
+    Body (JSON)     :
+      imageUrl   string   wajib     BR-SLIDE-001
+      altText    string   wajib     3-250
+      sortOrder  integer  opsional  0-9999, default 0
+      isActive   boolean  opsional  default true
+    Respons sukses  : 201 'Slide banner utama berhasil ditambahkan.' data: { id,
+                      imageUrl, mediaId, altText, sortOrder, isActive, createdAt, updatedAt }
+    Kode error      : 400, 401, 403, 429, 500
+
+  EP-22 PUT /api/admin/site-content/hero-slides/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Body            : kolom EP-21 opsional, minimal satu
+    Respons sukses  : 200 'Slide banner utama berhasil diperbarui.' data: slide
+    Kode error      : 400 (validasi, slide aktif terakhir, media tidak ditemukan), 401,
+                      403, 404 'Slide banner tidak ditemukan.', 429, 500
+
+  EP-23 DELETE /api/admin/site-content/hero-slides/:id
+    Auth/Role       : Bearer JWT / admin
+    Params          : id integer positif
+    Respons sukses  : 200 'Slide banner utama berhasil dihapus.' data: { id }
+    Kode error      : 400 (slide aktif terakhir), 401, 403, 404, 429, 500
+
+4.3.4 Data
+  hero_slides (T13); media_assets untuk verifikasi dan pembersihan.
+
+4.3.5 Alur
+  Utama update : transaksi -> kunci semua slide -> cari target (404) -> cek invariant
+                 aktif -> verifikasi media baru -> UPDATE -> hapus media lama -> 200.
+  Error        : invariant dilanggar -> 400; media tidak ada -> 400.
+
+==========================================================================
+5. DEPENDENSI LINTAS MODUL
+==========================================================================
+5.1 KONTEN -> FASILITAS (Anggota 1), GALERI dan PRESTASI (Anggota 4), SLIDE: membaca
+    data mereka untuk agregasi publik/admin. Sumber: siteContent.service.js.
+5.2 KONTEN -> backend/seeds/run-seed.js: nilai default hero, sambutan, lorong.
+5.3 MEDIA <- dipakai oleh BERITA, FASILITAS (Anggota 1), GALERI, PRESTASI (Anggota 4),
+    SLIDE, KONTEN melalui extractMediaIdFromUrl, mediaExists, deleteMediaIfUnreferenced.
+5.4 MEDIA -> upload.middleware.js (Anggota 3) untuk sanitizeOriginalName.
+5.5 Semua modul -> AUTH (Anggota 1), rate limiter dan error handler (Anggota 4).
+
+==========================================================================
+6. TEMUAN DAN RISIKO (urut dari paling kritis)
+==========================================================================
+6.1 [Tinggi] Penyimpanan biner di PostgreSQL (BYTEA).
+    Fakta: media_assets.file_data dan ppdb_documents.file_data menyimpan berkas hingga
+    2 MB per baris; GET /api/media/:id membaca biner dari database pada setiap cache miss.
+    Dampak: ukuran database dan beban koneksi pool tumbuh seiring jumlah foto.
+    Rekomendasi: pertimbangkan object storage dan simpan hanya metadata/URL.
+6.2 [Tinggi] Aset media yatim tidak pernah dibersihkan otomatis.
+    Fakta: unggahan via POST /api/admin/media yang tidak pernah dipakai konten tetap
+    tersimpan; pembersihan hanya terjadi saat konten yang memakai diganti/dihapus atau
+    admin menghapus manual. Tidak ada job terjadwal.
+    Sumber: media.repository.js; tidak ada scheduler di repository.
+    Rekomendasi: job berkala hapus media tanpa referensi yang lebih tua dari N jam.
+6.3 [Sedang] Kondisi balapan pada hapus media manual.
+    Fakta: deleteUnusedMedia menjalankan mediaExists, countMediaReferences, dan DELETE
+    tanpa transaksi/penguncian; konten baru dapat merujuk media di sela proses sehingga
+    image_url menunjuk aset yang sudah terhapus (media_id menjadi NULL karena SET NULL).
+    Sumber: media.service.js deleteUnusedMedia.
+    Rekomendasi: jalankan dalam transaksi dengan advisory lock per media id.
+6.4 [Sedang] Relasi media ke news_articles dan site_settings hanya logis (tanpa FK) dan
+    news_articles tidak memiliki kolom media_id. Integritas bergantung pada
+    countMediaReferences. Rekomendasi: tambah kolom media_id dengan FK.
+6.5 [Sedang] PUT pengaturan bersifat penggantian penuh dan merge default dangkal.
+    Fakta: kunci yang tidak dikirim hilang dari JSONB; untuk objek bertingkat (rooms)
+    merge tidak mendalam. Sumber: siteContent.repository.js upsertSetting;
+    siteContent.service.js. Rekomendasi: dokumentasikan kontrak kirim-penuh di frontend.
+6.6 [Sedang] SAFE_IMAGE_URL_REGEX menerima http:// dan domain eksternal mana pun.
+    Fakta: CSP img-src hanya mengizinkan 'self', data:, blob:, https: sehingga URL
+    http:// akan diblokir browser; URL eksternal https memungkinkan pelacakan pihak
+    ketiga. Sumber: siteContent.validator.js SAFE_IMAGE_URL_REGEX; app.js CSP_DIRECTIVES.
+    Rekomendasi: batasi ke https dan daftar domain tepercaya.
+6.7 [Rendah] Slogan default di migrasi 005 dan seed bisa berbeda dengan isi produksi
+    karena migrasi hanya mengganti heading lama yang persis sama.
+    Sumber: 005_school_revision.sql bagian 4.
+6.8 [Rendah] Penguncian seluruh tabel hero_slides (FOR UPDATE tanpa WHERE) pada setiap
+    update/hapus slide. Aman untuk volume kecil, tetapi menserialkan semua operasi slide.
+6.9 [Rendah] Tidak ada deduplikasi media berdasarkan sha256_checksum; unggahan berkas
+    sama berulang menghasilkan baris baru.
+
+==========================================================================
+7. ITEM TIDAK TERVERIFIKASI
+==========================================================================
+7.1 Status migrasi yang sudah diterapkan di database produksi.
+    Alasan: hanya dapat diketahui dari isi tabel schema_migrations di server, bukan kode.
+7.2 Ekstensi pgcrypto/gen_random_uuid tersedia di server.
+    Alasan: migrasi tidak menjalankan CREATE EXTENSION; gen_random_uuid() bawaan sejak
+    PostgreSQL 13, versi server produksi tidak tercantum di kode.
+7.3 Penyedia database produksi (Supabase atau lainnya).
+    Alasan: kode hanya membaca DATABASE_URL; nama Supabase hanya muncul sebagai komentar
+    di .env.example.
+7.4 Efektivitas cache ETag/immutable di depan CDN Vercel untuk /api/media/:id.
+    Alasan: bergantung pada perilaku CDN platform.
+7.5 Isi aktual site_settings di produksi (apakah sudah dikustomisasi admin).
+    Alasan: data runtime, bukan kode.
+
+==========================================================================
+8. CHECKLIST KELENGKAPAN
+==========================================================================
+8.1 KONTEN : ditemukan 5  | terdokumentasi 5  (EP-13 s.d. EP-17)
+8.2 MEDIA  : ditemukan 3  | terdokumentasi 3  (EP-18 s.d. EP-20)
+8.3 SLIDE  : ditemukan 3  | terdokumentasi 3  (EP-21 s.d. EP-23)
+8.4 Total  : ditemukan 11 | terdokumentasi 11 | selisih 0
+8.5 Tabel terdokumentasi: 16 dari 16 tabel + 1 sequence (T01 s.d. T16, S01).
+8.6 Rekap jumlah item dokumen ini:
+    FR : 29 (DATA 4, KONTEN 11, MEDIA 8, SLIDE 6)
+    BR : 25 (DATA 5, KONTEN 6, MEDIA 8, SLIDE 6)
+    Item tidak terverifikasi : 5

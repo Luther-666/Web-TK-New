@@ -477,7 +477,19 @@ a[href]:active {
 
 /* Surface Backgrounds & 4-Color Gradient Accents (R-01, R-07) */
 .hero-wash {
+  position: relative;
+  overflow: hidden;
   background: var(--gradient-hero);
+}
+
+section.hero-wash.has-tk-sky {
+  border-bottom-width: 0;
+  border-bottom-color: transparent;
+}
+
+.hero-wash > .max-w-7xl {
+  position: relative;
+  z-index: 2;
 }
 
 .bg-dots {
@@ -485,8 +497,15 @@ a[href]:active {
 }
 
 .bg-cta-pattern {
+  position: relative;
+  overflow: hidden;
   background: var(--gradient-banner);
   border: 1px solid rgba(23, 37, 31, 0.1);
+}
+
+.bg-cta-pattern > .grid {
+  position: relative;
+  z-index: 2;
 }
 
 /* Header & Navigation */
@@ -905,6 +924,537 @@ a[href]:active {
   display: none;
 }
 
+/* ==========================================================================
+   Kindergarten Scenery ("Taman Cerita Modern"): Clouds, Sun, Waves & Meadow
+   ========================================================================== */
+@keyframes tkCloudDriftA {
+  0% {
+    transform: translate3d(-12px, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -4px, 0);
+  }
+  100% {
+    transform: translate3d(-12px, 0, 0);
+  }
+}
+
+@keyframes tkCloudDriftB {
+  0% {
+    transform: translate3d(14px, 0, 0);
+  }
+  50% {
+    transform: translate3d(-20px, 5px, 0);
+  }
+  100% {
+    transform: translate3d(14px, 0, 0);
+  }
+}
+
+@keyframes tkSunSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tkSunGlow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.94;
+  }
+}
+
+@keyframes tkSwayGentle {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes tkFloatGentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.tk-hero-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+.hero-photo-section > .tk-hero-sky {
+  z-index: 2;
+}
+
+.tk-cloud {
+  position: absolute;
+  display: block;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.tk-cloud--a {
+  animation: tkCloudDriftA 26s ease-in-out infinite;
+}
+
+.tk-cloud--b {
+  animation: tkCloudDriftB 34s ease-in-out infinite;
+}
+
+.tk-cloud--c {
+  animation: tkCloudDriftA 30s ease-in-out infinite reverse;
+}
+
+/* Home photo hero sky: translucent clouds & radiant sun so photo & text stay vivid */
+.hero-photo-section .tk-cloud--1 {
+  top: 5.25rem;
+  left: 3%;
+  width: clamp(92px, 11vw, 168px);
+  opacity: 0.24;
+}
+
+.hero-photo-section .tk-cloud--2 {
+  top: 9.25rem;
+  right: 11%;
+  width: clamp(82px, 9.5vw, 144px);
+  opacity: 0.22;
+}
+
+.hero-photo-section .tk-cloud--3 {
+  bottom: 5.5rem;
+  left: 8%;
+  width: clamp(72px, 8vw, 120px);
+  opacity: 0.18;
+}
+
+.hero-photo-section .tk-sun {
+  position: absolute;
+  top: 4.5rem;
+  right: 2.5%;
+  width: clamp(72px, 8.5vw, 118px);
+  height: auto;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.38));
+}
+
+/* Inner pages .hero-wash sky: bright storybook clouds & warm sun */
+.hero-wash .tk-cloud--1 {
+  top: 4.75rem;
+  right: 14%;
+  width: clamp(92px, 11vw, 152px);
+  opacity: 0.82;
+  filter: drop-shadow(0 6px 14px rgba(21, 128, 61, 0.08));
+}
+
+.hero-wash .tk-cloud--2 {
+  top: 8.5rem;
+  left: 2.5%;
+  width: clamp(76px, 9vw, 126px);
+  opacity: 0.68;
+  filter: drop-shadow(0 4px 10px rgba(21, 128, 61, 0.06));
+}
+
+.hero-wash .tk-sun {
+  position: absolute;
+  top: 4.25rem;
+  right: 3%;
+  width: clamp(68px, 7.5vw, 102px);
+  height: auto;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.36));
+}
+
+.tk-sun-rays {
+  transform-origin: 50% 50%;
+  animation: tkSunSpin 44s linear infinite;
+}
+
+.tk-sun-halo {
+  transform-origin: 50% 50%;
+  animation: tkSunGlow 6s ease-in-out infinite;
+}
+
+/* Soft cloud-hill wave at hero bottom edge */
+.tk-hero-bottom-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  z-index: 3;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.hero-photo-section .tk-hero-bottom-wave svg {
+  display: block;
+  width: 100%;
+  height: 44px;
+}
+
+.hero-wash .tk-hero-bottom-wave svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+
+@media (min-width: 768px) {
+  .hero-photo-section .tk-hero-bottom-wave svg {
+    height: 62px;
+  }
+
+  .hero-wash .tk-hero-bottom-wave svg {
+    height: 40px;
+  }
+}
+
+/* Homepage organic wave transitions between white & cream sections */
+.tk-wave-divider {
+  position: relative;
+  display: block;
+  width: 100%;
+  line-height: 0;
+  pointer-events: none;
+  overflow: hidden;
+  margin-top: -1px;
+  margin-bottom: -1px;
+  user-select: none;
+}
+
+.tk-wave-divider svg {
+  display: block;
+  width: 100%;
+  height: 30px;
+}
+
+@media (min-width: 768px) {
+  .tk-wave-divider svg {
+    height: 44px;
+  }
+}
+
+/* Subtle accents on Beranda CTA & Program Unggulan */
+.tk-cta-clouds {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tk-cta-clouds .tk-cloud--cta-1 {
+  top: 0.75rem;
+  left: 42%;
+  width: 112px;
+  opacity: 0.52;
+}
+
+.tk-cta-clouds .tk-cloud--cta-2 {
+  bottom: 0.75rem;
+  right: 26%;
+  width: 88px;
+  opacity: 0.44;
+}
+
+.tk-float {
+  animation: tkFloatGentle 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tk-section-accent {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  user-select: none;
+}
+
+/* Soft Storybook Pastel Section Surfaces (High Specificity > Tailwind Play CDN) */
+main > section.tk-decorated {
+  position: relative;
+  overflow: hidden;
+}
+
+main > section.tk-decorated > .max-w-7xl,
+main > section.tk-decorated > .max-w-4xl,
+main > section.tk-decorated > .max-w-3xl {
+  position: relative;
+  z-index: 2;
+}
+
+main > section.tk-surface-white {
+  background-color: #FFFFFF;
+  background-image: none;
+}
+
+main > section.tk-surface-sun {
+  background-color: #FEFCE8;
+  background-image: radial-gradient(rgba(234, 179, 8, 0.16) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+
+main > section.tk-surface-mint {
+  background-color: #EFFDF3;
+  background-image: radial-gradient(rgba(22, 163, 74, 0.12) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+
+main > section.tk-surface-peach {
+  background-color: #FFF4E6;
+  background-image: radial-gradient(rgba(234, 88, 12, 0.12) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+
+main > section.tk-surface-sky {
+  background-color: #EFF8FF;
+  background-image: radial-gradient(rgba(3, 105, 161, 0.11) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+
+/* Scroll-Triggered Peek-In Ornaments (Clouds, Mini Rainbow, Grass & Flowers, Paper Plane) */
+.tk-peek {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.js .tk-peek--from-left {
+  opacity: 0;
+  transform: translate3d(-28px, 12px, 0) scale(0.92);
+}
+
+html.js .tk-peek--from-right {
+  opacity: 0;
+  transform: translate3d(28px, 12px, 0) scale(0.92);
+}
+
+html.js .tk-peek--from-bottom {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0) scale(0.94);
+}
+
+html.js .tk-peek.is-peeked {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.tk-peek--top-right {
+  top: 1.25rem;
+  right: 1.5rem;
+}
+
+.tk-peek--top-left {
+  top: 1.25rem;
+  left: 1.5rem;
+}
+
+.tk-peek--bottom-left {
+  bottom: -2px;
+  left: 1.25rem;
+}
+
+.tk-peek--bottom-right {
+  bottom: -2px;
+  right: 1.25rem;
+}
+
+.tk-peek--mid-left {
+  top: 44%;
+  left: 1rem;
+}
+
+.tk-peek--mid-right {
+  top: 42%;
+  right: 1rem;
+}
+
+.tk-peek-svg {
+  display: block;
+  height: auto;
+}
+
+.tk-peek-svg--cloud {
+  width: clamp(86px, 10vw, 138px);
+  filter: drop-shadow(0 6px 14px rgba(23, 37, 31, 0.06));
+}
+
+.tk-peek-svg--rainbow {
+  width: clamp(104px, 12vw, 168px);
+  opacity: 0.88;
+}
+
+.tk-peek-svg--grass {
+  width: clamp(112px, 13vw, 178px);
+}
+
+.tk-peek-svg--plane {
+  width: clamp(96px, 11vw, 152px);
+  opacity: 0.82;
+}
+
+.tk-peek-svg--stars {
+  width: clamp(68px, 7.5vw, 104px);
+  opacity: 0.82;
+}
+
+@media (min-width: 1280px) {
+  .tk-peek--top-right {
+    top: 1.75rem;
+    right: 2.5rem;
+  }
+
+  .tk-peek--top-left {
+    top: 1.75rem;
+    left: 2.5rem;
+  }
+
+  .tk-peek--bottom-left {
+    left: 2.25rem;
+  }
+
+  .tk-peek--bottom-right {
+    right: 2.25rem;
+  }
+}
+
+.tk-wave-divider--rich svg {
+  height: 38px;
+}
+
+@media (min-width: 768px) {
+  .tk-wave-divider--rich svg {
+    height: 54px;
+  }
+}
+
+/* Meadow / Rolling Grass Hill Footer Crown (All Public Pages) */
+.tk-meadow-crown {
+  position: relative;
+  width: 100%;
+  height: 76px;
+  line-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  margin-top: -1px;
+  margin-bottom: -1px;
+  user-select: none;
+}
+
+@media (min-width: 640px) {
+  .tk-meadow-crown {
+    height: 94px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .tk-meadow-crown {
+    height: 112px;
+  }
+}
+
+.tk-meadow-hills {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tk-meadow-flora {
+  position: relative;
+  z-index: 2;
+  max-width: 80rem;
+  height: 100%;
+  margin: 0 auto;
+  pointer-events: none;
+}
+
+.tk-flora-cluster {
+  position: absolute;
+  bottom: 4px;
+  height: 72%;
+  width: auto;
+  display: block;
+}
+
+.tk-flora-cluster--left {
+  left: 1rem;
+}
+
+.tk-flora-cluster--right {
+  right: 1rem;
+}
+
+@media (min-width: 768px) {
+  .tk-flora-cluster {
+    bottom: 6px;
+    height: 82%;
+  }
+
+  .tk-flora-cluster--left {
+    left: 2rem;
+  }
+
+  .tk-flora-cluster--right {
+    right: 2rem;
+  }
+}
+
+.tk-sway {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tkSwayGentle 5.8s ease-in-out infinite;
+}
+
+.tk-sway--slow {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tkSwayGentle 7.2s ease-in-out infinite reverse;
+}
+
+/* Progressive Scroll Reveal & Friendly Card Icon Micro-Hover */
+html.js .tk-reveal {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--tk-delay, 0ms);
+}
+
+html.js .tk-reveal.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.card-hover .tk-icon-tilt {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-hover:hover .tk-icon-tilt {
+  transform: translateY(-2px) rotate(-4deg) scale(1.06);
+}
+
 @media print {
   @page {
     size: A4;
@@ -919,7 +1469,14 @@ a[href]:active {
   .floating-actions,
   #ppdb-modal,
   #toast-region,
-  .skip-link {
+  .skip-link,
+  .tk-hero-sky,
+  .tk-hero-bottom-wave,
+  .tk-wave-divider,
+  .tk-meadow-crown,
+  .tk-section-accent,
+  .tk-peek,
+  .tk-cta-clouds {
     display: none !important;
   }
 
@@ -1076,8 +1633,23 @@ a[href]:active {
     transition-duration: 0.01ms !important;
   }
 
-  html.js .reveal {
+  html.js .reveal,
+  html.js .tk-reveal,
+  html.js .tk-peek {
     opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .tk-cloud,
+  .tk-sun-rays,
+  .tk-sun-halo,
+  .tk-sway,
+  .tk-sway--slow,
+  .tk-float {
+    animation: none !important;
+  }
+
+  .card-hover:hover .tk-icon-tilt {
     transform: none !important;
   }
 }

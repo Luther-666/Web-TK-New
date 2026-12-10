@@ -1145,4 +1145,37 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(detailRes.body.data.documents).toHaveLength(1);
     expect(detailRes.body.data.documents[0].originalName).toBe('struk-bri.png');
   });
+
+  it('17. Full-form registration accepts optional documents.buktiBayar and marks hasPaymentProof true', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+
+    const akta = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta-lengkap.pdf', 'application/pdf');
+    const kk = await uploadDoc('kk', createPdfBuffer('KK'), 'kk-lengkap.pdf', 'application/pdf');
+    const bukti = await uploadDoc('bukti_bayar', createPngBuffer(), 'struk-bsi-lengkap.png', 'image/png');
+    expect(akta.status).toBe(201);
+    expect(kk.status).toBe(201);
+    expect(bukti.status).toBe(201);
+
+    const payload = buildValidRegistrationPayload({
+      akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
+      kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken },
+      foto: null,
+      buktiBayar: { id: bukti.body.data.id, uploadToken: bukti.body.data.uploadToken }
+    });
+
+    const regRes = await request(app).post('/api/ppdb/registrations').send(payload);
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.data.hasPaymentProof).toBe(true);
+
+    const detailRes = await request(app)
+      .get(`/api/admin/ppdb/${regRes.body.data.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.documents.map((d) => d.docType).sort()).toEqual([
+      'akta',
+      'bukti_bayar',
+      'kk'
+    ]);
+  });
 });

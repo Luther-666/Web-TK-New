@@ -548,6 +548,9 @@ async function createRegistration(payload) {
     if (payload.documents.foto) {
       claims.push({ slot: 'foto', ...payload.documents.foto });
     }
+    if (payload.documents.buktiBayar) {
+      claims.push({ slot: 'bukti_bayar', ...payload.documents.buktiBayar });
+    }
 
     const claimIds = claims.map((c) => c.id);
     if (new Set(claimIds).size !== claimIds.length) {
@@ -727,6 +730,7 @@ async function createRegistration(payload) {
       regCode: createdReg.reg_code,
       academicYear: createdReg.academic_year,
       status: createdReg.status,
+      hasPaymentProof: Boolean(payload.documents.buktiBayar),
       submittedAt: toIsoString(createdReg.created_at)
     };
   });

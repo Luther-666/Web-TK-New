@@ -490,6 +490,10 @@ const createLegacyPpdbSchema = z
         foto: z.preprocess(
           (val) => (val === undefined ? null : val),
           documentClaimSchema.nullable()
+        ),
+        buktiBayar: z.preprocess(
+          (val) => (val === undefined ? null : val),
+          documentClaimSchema.nullable()
         )
       },
       {
@@ -510,6 +514,9 @@ const createLegacyPpdbSchema = z
     const docIds = [data.documents.akta.id, data.documents.kk.id];
     if (data.documents.foto) {
       docIds.push(data.documents.foto.id);
+    }
+    if (data.documents.buktiBayar) {
+      docIds.push(data.documents.buktiBayar.id);
     }
     if (new Set(docIds).size !== docIds.length) {
       ctx.addIssue({

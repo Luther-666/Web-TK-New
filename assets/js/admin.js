@@ -26,6 +26,7 @@
   };
   var TAB_LABELS = {
     ppdb: 'Pendaftaran PPDB',
+    payments: 'Verifikasi Pembayaran',
     news: 'Berita & Pengumuman',
     contacts: 'Pesan Kontak',
     appearance: 'Tampilan & Foto',
@@ -70,10 +71,12 @@
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[data-admin-tab]'));
   var breadcrumbActiveEl = document.getElementById('admin-breadcrumb-active');
   var sidebarBadgePpdb = document.getElementById('sidebar-badge-ppdb');
+  var sidebarBadgePayments = document.getElementById('sidebar-badge-payments');
   var sidebarBadgeNews = document.getElementById('sidebar-badge-news');
   var sidebarBadgeContacts = document.getElementById('sidebar-badge-contacts');
   var tabPanels = {
     ppdb: document.getElementById('panel-ppdb'),
+    payments: document.getElementById('panel-payments'),
     news: document.getElementById('panel-news'),
     contacts: document.getElementById('panel-contacts'),
     appearance: document.getElementById('panel-appearance'),
@@ -184,6 +187,7 @@
   var newsImagePreviewWrap = document.getElementById('news-image-preview-wrap');
   var newsImagePreviewImg = document.getElementById('news-image-preview-img');
   var cmsModal = document.getElementById('admin-cms-modal');
+  var paymentModal = document.getElementById('admin-payment-modal');
 
   // Confirm Modal DOM
   var confirmModal = document.getElementById('admin-confirm-modal');
@@ -241,6 +245,7 @@
     confirmAction: null,
     isConfirming: false,
     tabLoadHooks: {},
+    loginHooks: [],
     logoutHooks: [],
     modalCloseHooks: [],
   };
@@ -628,7 +633,7 @@
       var top = state.modalStack[state.modalStack.length - 1];
       closeModal(top.el, true);
     }
-    [ppdbModal, newsModal, cmsModal, confirmModal].forEach(function (el) {
+    [ppdbModal, paymentModal, newsModal, cmsModal, confirmModal].forEach(function (el) {
       if (el && !el.hidden) {
         el.hidden = true;
       }
@@ -759,7 +764,7 @@
         // Ignore logout cleanup error
       }
     });
-    [sidebarBadgePpdb, sidebarBadgeNews, sidebarBadgeContacts].forEach(function (badgeEl) {
+    [sidebarBadgePpdb, sidebarBadgePayments, sidebarBadgeNews, sidebarBadgeContacts].forEach(function (badgeEl) {
       if (badgeEl) {
         badgeEl.textContent = '0';
         badgeEl.hidden = true;
@@ -787,6 +792,13 @@
       userBadge.textContent = (admin && (admin.fullName || admin.username)) || 'Admin TU';
     }
     refreshIcons();
+    state.loginHooks.forEach(function (hook) {
+      try {
+        hook(state.admin);
+      } catch (err) {
+        // Ignore login hook error
+      }
+    });
   }
 
   function handleUnauthorizedSession() {
@@ -1388,7 +1400,14 @@
       ['Nomor WhatsApp Aktif', reg.noWhatsapp],
       ['Jumlah Saudara / Status Anak', (reg.jumlahSaudara != null ? reg.jumlahSaudara : '-') + ' / ' + (reg.statusAnak || '-')],
       ['Asal Sekolah / PAUD', reg.asalSekolah || '-'],
-      ['Pembayaran & Penanda Tangan', (reg.rencanaBayar || '-') + ' (' + (reg.saluranBayar || '-') + ') | Penanda tangan: ' + (reg.penandatanganPernyataan || '-')],
+      [
+        'Pembayaran & Kode ACC',
+        (reg.rencanaBayar || '-') +
+          ' (' +
+          (reg.saluranBayar || '-') +
+          ')' +
+          (reg.paymentCode ? ' | Kode Bayar: ' + reg.paymentCode : ''),
+      ],
     ]);
 
     var parentRows = [
@@ -2244,16 +2263,28 @@
       .map(function (item) {
         var statusMeta = CONTACT_STATUS_META[item.status] || { label: item.status || '-', badgeClass: 'text-bg-secondary' };
         var reply = buildSafeContactReplyLink(item.senderContact, item.senderName, item.topic);
-        var replyHtml = reply
-          ? '<a href="' +
-            escapeHtml(reply.href) +
-            '" ' +
-            (reply.external ? 'target="_blank" rel="noopener noreferrer" ' : '') +
-            'class="btn btn-outline-success btn-sm">' +
-            '<i data-lucide="' + escapeHtml(reply.icon) + '" class="lucide-icon" aria-hidden="true"></i>' +
-            '<span>' + escapeHtml(reply.label) + '</span>' +
-            '</a>'
-          : '';
+        var replyHtml = '';
+        if (reply) {
+          if (reply.icon === 'mail') {
+            replyHtml =
+              '<button type="button" data-contact-reply-email="' +
+              escapeHtml(String(item.id)) +
+              '" class="btn btn-success btn-sm d-inline-flex align-items-center gap-1 text-nowrap">' +
+              '<i data-lucide="mail" class="lucide-icon" aria-hidden="true"></i>' +
+              '<span>Balas Email</span>' +
+              '</button>';
+          } else {
+            replyHtml =
+              '<a href="' +
+              escapeHtml(reply.href) +
+              '" ' +
+              (reply.external ? 'target="_blank" rel="noopener noreferrer" ' : '') +
+              'class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1 text-nowrap">' +
+              '<i data-lucide="' + escapeHtml(reply.icon) + '" class="lucide-icon" aria-hidden="true"></i>' +
+              '<span>' + escapeHtml(reply.label) + '</span>' +
+              '</a>';
+          }
+        }
 
         return (
           '<article class="card card-outline card-success mb-0">' +
@@ -2316,6 +2347,16 @@
         } finally {
           selectEl.disabled = false;
         }
+      });
+    });
+
+    contactsListEl.querySelectorAll('[data-contact-reply-email]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = Number(btn.getAttribute('data-contact-reply-email'));
+        var found = state.contacts.items.find(function (c) {
+          return c.id === id;
+        });
+        if (found) openContactReplyModal(found);
       });
     });
 
@@ -2438,6 +2479,112 @@
 
   if (contactsRefreshBtn) contactsRefreshBtn.addEventListener('click', loadAdminContactsList);
   if (contactsRetryBtn) contactsRetryBtn.addEventListener('click', loadAdminContactsList);
+
+  // Contact Direct Email Reply Modal
+  var contactReplyModal = document.getElementById('admin-contact-reply-modal');
+  var contactReplyClose = document.getElementById('admin-contact-reply-close');
+  var contactReplyCancel = document.getElementById('admin-contact-reply-cancel');
+  var contactReplyForm = document.getElementById('admin-contact-reply-form');
+  var contactReplyAlert = document.getElementById('admin-contact-reply-alert');
+  var contactReplyTo = document.getElementById('admin-contact-reply-to');
+  var contactReplyOriginal = document.getElementById('admin-contact-reply-original');
+  var contactReplySubject = document.getElementById('admin-contact-reply-subject');
+  var contactReplyMessage = document.getElementById('admin-contact-reply-message');
+  var contactReplyMailto = document.getElementById('admin-contact-reply-mailto');
+  var contactReplySubmit = document.getElementById('admin-contact-reply-submit');
+  var activeReplyContact = null;
+  var isSendingContactReply = false;
+
+  function openContactReplyModal(contactItem) {
+    if (!contactReplyModal || !contactItem) return;
+    activeReplyContact = contactItem;
+    setAlertBox(contactReplyAlert, '');
+    if (contactReplyTo) {
+      contactReplyTo.textContent = (contactItem.senderName || 'Pengunjung') + ' <' + (contactItem.senderContact || '') + '>';
+    }
+    if (contactReplyOriginal) {
+      contactReplyOriginal.textContent = contactItem.message || '';
+    }
+    if (contactReplySubject) {
+      contactReplySubject.value =
+        'Re: ' + (contactItem.topic || 'Pertanyaan') + " - Bustanul Athfal 'Aisyiyah Pacitan";
+    }
+    if (contactReplyMessage) {
+      contactReplyMessage.value = '';
+    }
+    if (contactReplyMailto) {
+      var fallback = buildSafeContactReplyLink(
+        contactItem.senderContact,
+        contactItem.senderName,
+        contactItem.topic
+      );
+      if (fallback && fallback.href) {
+        contactReplyMailto.href = fallback.href;
+        contactReplyMailto.hidden = false;
+      } else {
+        contactReplyMailto.hidden = true;
+      }
+    }
+    openModal(contactReplyModal, contactReplyMessage || contactReplyClose);
+    refreshIcons(contactReplyModal);
+  }
+
+  if (contactReplyClose) {
+    contactReplyClose.addEventListener('click', function () {
+      closeModal(contactReplyModal);
+    });
+  }
+  if (contactReplyCancel) {
+    contactReplyCancel.addEventListener('click', function () {
+      closeModal(contactReplyModal);
+    });
+  }
+  if (contactReplyModal) {
+    contactReplyModal.addEventListener('click', function (e) {
+      if (e.target === contactReplyModal) closeModal(contactReplyModal);
+    });
+  }
+  if (contactReplyForm) {
+    contactReplyForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (isSendingContactReply || !activeReplyContact || !window.ABA_API) return;
+      setAlertBox(contactReplyAlert, '');
+
+      var subjectVal = contactReplySubject ? contactReplySubject.value.trim() : '';
+      var msgVal = contactReplyMessage ? contactReplyMessage.value.trim() : '';
+      if (subjectVal.length < 3 || msgVal.length < 5) {
+        setAlertBox(contactReplyAlert, 'Subjek (min. 3 karakter) dan isi balasan (min. 5 karakter) wajib diisi.');
+        return;
+      }
+
+      var origHtml = contactReplySubmit ? contactReplySubmit.innerHTML : '';
+      isSendingContactReply = true;
+      if (contactReplySubmit) {
+        contactReplySubmit.disabled = true;
+        contactReplySubmit.textContent = 'Mengirim...';
+      }
+
+      try {
+        var res = await window.ABA_API.replyAdminContactEmail(activeReplyContact.id, {
+          subject: subjectVal,
+          replyMessage: msgVal
+        });
+        closeModal(contactReplyModal);
+        toast((res && res.message) || 'Balasan email berhasil dikirim.', 'success');
+        loadAdminContactsList();
+      } catch (err) {
+        if (err && err.status === 401) return;
+        setAlertBox(contactReplyAlert, (err && err.message) || 'Gagal mengirim balasan email.');
+      } finally {
+        isSendingContactReply = false;
+        if (contactReplySubmit) {
+          contactReplySubmit.disabled = false;
+          contactReplySubmit.innerHTML = origHtml;
+          refreshIcons(contactReplySubmit);
+        }
+      }
+    });
+  }
 
   // =========================================================================
   // AUTH & INITIALIZATION
@@ -2569,11 +2716,27 @@
     extractMediaId: extractMediaId,
     cleanupUnreferencedMediaList: cleanupUnreferencedMediaList,
     formatBytes: formatBytes,
+    formatDateTimeId: formatDateTimeId,
+    buildSafeWaLink: buildSafeWaLink,
+    triggerBlobDownload: triggerBlobDownload,
+    renderPagination: renderPagination,
     setAlertBox: setAlertBox,
     setFieldError: setFieldError,
     registerTabLoader: function (tabKey, fn) {
       if (tabKey && typeof fn === 'function') {
         state.tabLoadHooks[tabKey] = fn;
+      }
+    },
+    registerLoginHook: function (fn) {
+      if (typeof fn === 'function') {
+        state.loginHooks.push(fn);
+        if (state.admin) {
+          try {
+            fn(state.admin);
+          } catch (err) {
+            // Ignore immediate login hook error
+          }
+        }
       }
     },
     registerLogoutCleanup: function (fn) {

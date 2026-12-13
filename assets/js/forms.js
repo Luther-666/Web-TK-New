@@ -151,11 +151,11 @@
   var channelDetailBox = document.getElementById('payment-channel-detail');
   var CHANNEL_INSTRUCTIONS = {
     'Transfer Bank BSI':
-      "Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.",
+      "Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk diverifikasi admin.",
     'Transfer Bank BRI':
-      "Transfer ke Bank Rakyat Indonesia (BRI) No. Rek. <code>006701006532536</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.",
+      "Transfer ke Bank Rakyat Indonesia (BRI) No. Rek. <code>006701006532536</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk diverifikasi admin.",
     'Tunai di Loket TU Sekolah':
-      "Lakukan pembayaran tunai (cash) langsung di loket Tata Usaha BA 'Aisyiyah Pacitan pada jam kerja Senin - Sabtu, lalu unggah foto kuitansi resmi dari bendahara di bawah ini untuk membuka formulir pendaftaran.",
+      "Lakukan pembayaran tunai (cash) langsung di loket Tata Usaha BA 'Aisyiyah Pacitan pada jam kerja Senin - Sabtu, lalu unggah foto kuitansi resmi dari bendahara di bawah ini untuk diverifikasi admin.",
   };
 
   document.querySelectorAll('input[name="saluran_bayar"]').forEach(function (radio) {
@@ -349,11 +349,12 @@
     });
   }
 
-  // 3. PPDB 2-Stage Payment Gate + Official Registration Form
+  // 3. PPDB 2-Stage Admin-Verified Payment Gate + Official Registration Form
   var form = document.getElementById('ppdb-form');
   if (!form) return;
 
   var DRAFT_STORAGE_KEY = 'aba_ppdb_draft_v2';
+  var PAYMENT_SESSION_KEY = 'aba_ppdb_payment_session_v1';
   var REF_DATE_STR = '2026-07-01T00:00:00';
   var DOC_INPUT_SLOTS = {
     'doc-akta': 'akta',
@@ -364,7 +365,15 @@
   var saveTimer = null;
   var isSubmitting = false;
   var isUnlocking = false;
+  var isCheckingStatus = false;
   var paymentGateUnlocked = false;
+  var activePaymentSubmission = null;
+  var approvedSubmission = null;
+  var activeCheckMode = 'phone';
+  var autoPollTimer = null;
+  var autoPollStartedAt = 0;
+  var AUTO_POLL_INTERVAL_MS = 20000;
+  var AUTO_POLL_MAX_MS = 30 * 60 * 1000;
   var uploadedDocCache = {
     akta: null,
     kk: null,
@@ -373,6 +382,14 @@
   // Stage 1 / Stepper Elements
   var stage1El = document.getElementById('ppdb-stage-1');
   var stage2El = document.getElementById('ppdb-stage-2');
+  var modeNewBtn = document.getElementById('ppdb-mode-new-btn');
+  var modeCheckBtn = document.getElementById('ppdb-mode-check-btn');
+  var stage1NewWrap = document.getElementById('ppdb-stage1-new-wrap');
+  var stage1StatusWrap = document.getElementById('ppdb-stage1-status-wrap');
+  var stage1CheckWrap = document.getElementById('ppdb-stage1-check-wrap');
+  var payNamaAnakInput = document.getElementById('pay-nama-anak');
+  var payNamaOrtuInput = document.getElementById('pay-nama-ortu');
+  var payNoWaInput = document.getElementById('pay-no-whatsapp');
   var unlockBtn = document.getElementById('ppdb-unlock-btn');
   var gateHintEl = document.getElementById('ppdb-gate-hint');
   var backStage1Btn = document.getElementById('ppdb-back-stage1-btn');
@@ -381,8 +398,35 @@
   var step1Status = document.getElementById('ppdb-step1-status');
   var step2Num = document.getElementById('ppdb-step2-num');
   var step2Status = document.getElementById('ppdb-step2-status');
+  var verifiedPayCodeEl = document.getElementById('ppdb-verified-pay-code');
   var verifiedFileNameEl = document.getElementById('ppdb-verified-file-name');
   var verifiedChannelEl = document.getElementById('ppdb-verified-channel');
+
+  // Stage 1 Status & Check Panel Elements
+  var statusBannerEl = document.getElementById('ppdb-status-banner');
+  var statusIconWrap = document.getElementById('ppdb-status-icon-wrap');
+  var statusTitleEl = document.getElementById('ppdb-status-title');
+  var statusDescEl = document.getElementById('ppdb-status-desc');
+  var statusCodeEl = document.getElementById('ppdb-status-code');
+  var copyPayCodeBtn = document.getElementById('ppdb-copy-pay-code-btn');
+  var statusSummaryEl = document.getElementById('ppdb-status-summary');
+  var statusAdminNotesBox = document.getElementById('ppdb-status-admin-notes-box');
+  var statusAdminNotesEl = document.getElementById('ppdb-status-admin-notes');
+  var recheckStatusBtn = document.getElementById('ppdb-recheck-status-btn');
+  var statusWaBtn = document.getElementById('ppdb-status-wa-btn');
+  var reuploadBtn = document.getElementById('ppdb-reupload-btn');
+  var startNewPaymentBtn = document.getElementById('ppdb-start-new-payment-btn');
+  var autoPollHintEl = document.getElementById('ppdb-auto-poll-hint');
+  var autoPollTextEl = document.getElementById('ppdb-auto-poll-text');
+  var checkModePhoneBtn = document.getElementById('check-mode-phone-btn');
+  var checkModeCodeBtn = document.getElementById('check-mode-code-btn');
+  var checkPayNamaWrap = document.getElementById('check-pay-nama-wrap');
+  var checkPayCodeWrap = document.getElementById('check-pay-code-wrap');
+  var checkPayNamaInput = document.getElementById('check-pay-nama-anak');
+  var checkPayCodeInput = document.getElementById('check-pay-code');
+  var checkPayWaInput = document.getElementById('check-pay-wa');
+  var checkPayGeneralErr = document.getElementById('err-check-pay-general');
+  var checkStatusBtn = document.getElementById('ppdb-check-status-btn');
 
   // Stage 2 Elements
   var submitBtn = document.getElementById('ppdb-submit-btn');
@@ -637,6 +681,145 @@
     };
   }
 
+  function loadPaymentSession() {
+    try {
+      var raw = window.localStorage.getItem(PAYMENT_SESSION_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.paymentCode) return null;
+      return parsed;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function savePaymentSession(sessionObj) {
+    try {
+      if (!sessionObj || !sessionObj.paymentCode) return;
+      window.localStorage.setItem(
+        PAYMENT_SESSION_KEY,
+        JSON.stringify({
+          paymentCode: String(sessionObj.paymentCode).toUpperCase(),
+          accessToken: sessionObj.accessToken || null,
+          noWhatsapp: sessionObj.noWhatsapp || null,
+        })
+      );
+    } catch (err) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function clearPaymentSession() {
+    try {
+      window.localStorage.removeItem(PAYMENT_SESSION_KEY);
+    } catch (err) {
+      // Ignore storage error
+    }
+  }
+
+  function stopAutoPoll(keepHintPaused) {
+    if (autoPollTimer) {
+      clearInterval(autoPollTimer);
+      autoPollTimer = null;
+    }
+    if (autoPollHintEl && !keepHintPaused) {
+      autoPollHintEl.hidden = true;
+    }
+  }
+
+  function runBackgroundStatusPoll() {
+    if (document.hidden || isCheckingStatus || paymentGateUnlocked) return;
+    if (!activePaymentSubmission || activePaymentSubmission.status !== 'menunggu' || activePaymentSubmission.isRegistrationCompleted) {
+      stopAutoPoll(false);
+      return;
+    }
+    if (Date.now() - autoPollStartedAt > AUTO_POLL_MAX_MS) {
+      stopAutoPoll(true);
+      if (autoPollHintEl && autoPollTextEl) {
+        autoPollTextEl.textContent = 'Pengecekan otomatis dijeda. Klik "Cek Status ACC Sekarang" untuk memeriksa lagi.';
+        autoPollHintEl.hidden = false;
+      }
+      return;
+    }
+    var session = loadPaymentSession();
+    var code = activePaymentSubmission.paymentCode;
+    if (!code) return;
+    checkPaymentStatusFromServer({
+      paymentCode: code,
+      accessToken: session && session.paymentCode === code ? session.accessToken : '',
+      noWhatsapp: activePaymentSubmission.noWhatsapp || (session && session.noWhatsapp) || '',
+      silent: true,
+    });
+  }
+
+  function startAutoPoll() {
+    stopAutoPoll(false);
+    if (!activePaymentSubmission || activePaymentSubmission.status !== 'menunggu' || activePaymentSubmission.isRegistrationCompleted) {
+      return;
+    }
+    autoPollStartedAt = Date.now();
+    if (autoPollHintEl && autoPollTextEl) {
+      autoPollTextEl.textContent =
+        'Mengecek status ACC admin secara otomatis setiap 20 detik. Tahap 2 akan langsung terbuka begitu disetujui.';
+      autoPollHintEl.hidden = false;
+      refreshIcons(autoPollHintEl);
+    }
+    autoPollTimer = setInterval(runBackgroundStatusPoll, AUTO_POLL_INTERVAL_MS);
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && autoPollTimer) {
+      runBackgroundStatusPoll();
+    }
+  });
+
+  function setCheckMode(mode) {
+    activeCheckMode = mode === 'code' ? 'code' : 'phone';
+    var isCode = activeCheckMode === 'code';
+
+    if (checkPayNamaWrap) checkPayNamaWrap.hidden = isCode;
+    if (checkPayCodeWrap) checkPayCodeWrap.hidden = !isCode;
+
+    if (checkModePhoneBtn) {
+      checkModePhoneBtn.setAttribute('aria-pressed', String(!isCode));
+      checkModePhoneBtn.className = !isCode
+        ? 'inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-sage-600 text-white text-xs font-semibold transition-colors'
+        : 'inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-white border border-sage-200 text-ink text-xs font-semibold hover:bg-sage-50 transition-colors';
+    }
+    if (checkModeCodeBtn) {
+      checkModeCodeBtn.setAttribute('aria-pressed', String(isCode));
+      checkModeCodeBtn.className = isCode
+        ? 'inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-sage-600 text-white text-xs font-semibold transition-colors'
+        : 'inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-white border border-sage-200 text-ink text-xs font-semibold hover:bg-sage-50 transition-colors';
+    }
+
+    setFieldError(checkPayNamaInput, document.getElementById('err-check-pay-nama-anak'), '');
+    setFieldError(checkPayCodeInput, document.getElementById('err-check-pay-code'), '');
+    setFieldError(null, checkPayGeneralErr, '');
+  }
+
+  function setStage1SubView(mode) {
+    if (stage1NewWrap) stage1NewWrap.hidden = mode !== 'new';
+    if (stage1StatusWrap) stage1StatusWrap.hidden = mode !== 'status';
+    if (stage1CheckWrap) stage1CheckWrap.hidden = mode !== 'check';
+    if (mode !== 'status') {
+      stopAutoPoll(false);
+    }
+
+    var isNewTab = mode === 'new';
+    var isCheckTab = mode === 'check' || mode === 'status';
+    if (modeNewBtn) {
+      modeNewBtn.setAttribute('aria-selected', String(isNewTab));
+      modeNewBtn.classList.toggle('btn-primary', isNewTab);
+      modeNewBtn.classList.toggle('btn-secondary', !isNewTab);
+    }
+    if (modeCheckBtn) {
+      modeCheckBtn.setAttribute('aria-selected', String(isCheckTab));
+      modeCheckBtn.classList.toggle('btn-primary', isCheckTab);
+      modeCheckBtn.classList.toggle('btn-secondary', !isCheckTab);
+    }
+  }
+
   function updateGateUI(hasValidFile) {
     if (unlockBtn) {
       unlockBtn.disabled = !hasValidFile || isUnlocking;
@@ -646,30 +829,36 @@
       if (hasValidFile) {
         gateHintEl.innerHTML =
           '<i data-lucide="check-circle-2" class="w-4 h-4 text-sage-700 shrink-0" aria-hidden="true"></i>' +
-          '<span class="text-sage-800 font-medium">Foto bukti pembayaran siap. Klik tombol di samping untuk membuka formulir pendaftaran.</span>';
+          '<span class="text-sage-800 font-medium">Foto bukti pembayaran siap. Klik tombol di samping untuk mengirim ke dashboard admin.</span>';
       } else {
         gateHintEl.innerHTML =
           '<i data-lucide="lock" class="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true"></i>' +
-          '<span>Unggah foto bukti pembayaran terlebih dahulu untuk membuka formulir pendaftaran.</span>';
+          '<span>Lengkapi identitas singkat dan unggah foto bukti pembayaran untuk dikirim ke admin.</span>';
       }
       refreshIcons(gateHintEl);
     }
   }
 
-  function showStage1(reLock) {
+  function showStage1(subView, reLock) {
     if (reLock) {
       paymentGateUnlocked = false;
+      approvedSubmission = null;
     }
     if (stage1El) stage1El.hidden = false;
     if (stage2El) stage2El.hidden = true;
+    setStage1SubView(subView || 'new');
 
     if (stepPill1) {
       stepPill1.className = 'flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50';
     }
     if (step1Status) {
-      step1Status.textContent = paymentGateUnlocked
-        ? 'Terunggah (klik lanjut jika sudah sesuai)'
-        : 'Wajib diunggah sebelum lanjut';
+      if (subView === 'status' && activePaymentSubmission && activePaymentSubmission.status === 'menunggu') {
+        step1Status.textContent = 'Menunggu ACC admin (' + activePaymentSubmission.paymentCode + ')';
+      } else if (subView === 'status' && activePaymentSubmission && activePaymentSubmission.status === 'ditolak') {
+        step1Status.textContent = 'Bukti ditolak - unggah ulang bukti valid';
+      } else {
+        step1Status.textContent = 'Kirim bukti bayar ke admin untuk diverifikasi';
+      }
     }
     if (stepPill2) {
       stepPill2.className = 'flex items-center gap-3 p-4 rounded-md border border-sage-200 bg-cream/70 opacity-75';
@@ -680,18 +869,64 @@
       refreshIcons(step2Num);
     }
     if (step2Status) {
-      step2Status.textContent = 'Terkunci sebelum upload bukti bayar';
+      step2Status.textContent = 'Terkunci sampai admin ACC bukti bayar';
     }
   }
 
-  function showStage2() {
+  function prefillStage2FromSubmission(sub) {
+    if (!sub) return;
+    var namaAnakEl = document.getElementById('nama-anak');
+    if (namaAnakEl && !namaAnakEl.value.trim() && sub.namaAnak) {
+      namaAnakEl.value = sub.namaAnak;
+    }
+    if (kartuNamaMuridEl && !kartuNamaMuridEl.value.trim() && sub.namaAnak) {
+      kartuNamaMuridEl.value = sub.namaAnak;
+    }
+    var noWaEl = document.getElementById('no-whatsapp');
+    if (noWaEl && !noWaEl.value.trim() && sub.noWhatsapp) {
+      noWaEl.value = sub.noWhatsapp;
+    }
+    var namaAyahEl = document.getElementById('nama-ayah');
+    if (namaAyahEl && !namaAyahEl.value.trim() && sub.namaOrangTua) {
+      namaAyahEl.value = sub.namaOrangTua;
+    }
+    if (kartuNamaOrtuEl && !kartuNamaOrtuEl.value.trim() && sub.namaOrangTua) {
+      kartuNamaOrtuEl.value = sub.namaOrangTua;
+    }
+    if (sub.rencanaBayar) {
+      var rencanaRadio = form.querySelector('input[type="radio"][name="rencana_bayar"][value="' + sub.rencanaBayar.replace(/"/g, '\\"') + '"]');
+      if (rencanaRadio) rencanaRadio.checked = true;
+    }
+    if (sub.saluranBayar) {
+      var saluranRadio = form.querySelector('input[type="radio"][name="saluran_bayar"][value="' + sub.saluranBayar.replace(/"/g, '\\"') + '"]');
+      if (saluranRadio) saluranRadio.checked = true;
+    }
+    updateKartuPendaftaran();
+  }
+
+  function showStage2(sub) {
+    if (!sub || sub.status !== 'disetujui' || !sub.approvalToken) {
+      showStage1('new', true);
+      return;
+    }
+    stopAutoPoll(false);
+    approvedSubmission = sub;
+    activePaymentSubmission = sub;
     paymentGateUnlocked = true;
+
+    if (verifiedPayCodeEl) {
+      verifiedPayCodeEl.textContent = sub.paymentCode || '-';
+    }
     if (verifiedFileNameEl) {
-      verifiedFileNameEl.textContent = mainProofPicker ? mainProofPicker.getFileName() || 'Bukti Pembayaran' : 'Bukti Pembayaran';
+      verifiedFileNameEl.textContent =
+        (sub.proofDocument && sub.proofDocument.originalName) || 'Bukti Pembayaran Terverifikasi';
     }
     if (verifiedChannelEl) {
-      verifiedChannelEl.textContent = radioVal('saluran_bayar') || 'Transfer Bank BSI';
+      verifiedChannelEl.textContent = sub.saluranBayar || radioVal('saluran_bayar') || 'Transfer Bank BSI';
     }
+
+    prefillStage2FromSubmission(sub);
+
     if (stage1El) stage1El.hidden = true;
     if (stage2El) stage2El.hidden = false;
 
@@ -699,7 +934,7 @@
       stepPill1.className = 'flex items-center gap-3 p-4 rounded-md border border-sage-300 bg-sage-50/70';
     }
     if (step1Status) {
-      step1Status.textContent = 'Terunggah & terverifikasi';
+      step1Status.textContent = 'Disetujui (ACC) Admin - ' + (sub.paymentCode || '');
     }
     if (stepPill2) {
       stepPill2.className = 'flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50';
@@ -709,7 +944,205 @@
       step2Num.textContent = '2';
     }
     if (step2Status) {
-      step2Status.textContent = 'Terbuka - silakan lengkapi data';
+      step2Status.textContent = 'Terbuka - silakan lengkapi formulir';
+    }
+    refreshIcons(stage2El);
+  }
+
+  function renderPaymentStatusPanel(sub) {
+    if (!sub) return;
+    activePaymentSubmission = sub;
+
+    if (statusCodeEl) statusCodeEl.textContent = sub.paymentCode || '-';
+    if (copyPayCodeBtn) {
+      copyPayCodeBtn.setAttribute('data-pay-code', sub.paymentCode || '');
+    }
+
+    if (sub.isRegistrationCompleted) {
+      if (statusBannerEl) statusBannerEl.className = 'p-5 rounded-md bg-sage-50 border border-sage-300 flex items-start gap-3.5';
+      if (statusIconWrap) {
+        statusIconWrap.className = 'w-11 h-11 rounded-full bg-sage-600 text-white flex items-center justify-center shrink-0';
+        statusIconWrap.innerHTML = '<i data-lucide="check-circle-2" class="w-5 h-5" aria-hidden="true"></i>';
+      }
+      if (statusTitleEl) statusTitleEl.textContent = 'Pendaftaran Tahap 2 Sudah Selesai (' + (sub.regCode || 'Terdaftar') + ')';
+      if (statusDescEl) {
+        statusDescEl.textContent =
+          'Kode pembayaran ini sudah disetujui admin dan digunakan untuk menyelesaikan formulir pendaftaran PPDB. Jika ingin mendaftarkan anak lainnya, klik tombol Daftar Anak Lain di bawah.';
+      }
+      if (recheckStatusBtn) recheckStatusBtn.hidden = true;
+      if (reuploadBtn) reuploadBtn.hidden = true;
+    } else if (sub.status === 'ditolak') {
+      if (statusBannerEl) statusBannerEl.className = 'p-5 rounded-md bg-red-50 border border-red-200 flex items-start gap-3.5';
+      if (statusIconWrap) {
+        statusIconWrap.className = 'w-11 h-11 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0';
+        statusIconWrap.innerHTML = '<i data-lucide="x-circle" class="w-5 h-5" aria-hidden="true"></i>';
+      }
+      if (statusTitleEl) statusTitleEl.textContent = 'Bukti Pembayaran Ditolak oleh Admin';
+      if (statusDescEl) {
+        statusDescEl.textContent =
+          'Mohon periksa catatan dari admin sekolah di bawah ini, lalu unggah ulang foto bukti pembayaran yang jelas dan valid.';
+      }
+      if (recheckStatusBtn) recheckStatusBtn.hidden = false;
+      if (reuploadBtn) reuploadBtn.hidden = false;
+    } else {
+      if (statusBannerEl) statusBannerEl.className = 'p-5 rounded-md bg-sun-soft/60 border border-sun flex items-start gap-3.5';
+      if (statusIconWrap) {
+        statusIconWrap.className = 'w-11 h-11 rounded-full bg-white border border-sun text-accent-700 flex items-center justify-center shrink-0';
+        statusIconWrap.innerHTML = '<i data-lucide="clock" class="w-5 h-5" aria-hidden="true"></i>';
+      }
+      if (statusTitleEl) statusTitleEl.textContent = 'Menunggu Verifikasi (ACC) Admin Sekolah';
+      if (statusDescEl) {
+        statusDescEl.textContent =
+          'Bukti pembayaran Anda sudah masuk ke dashboard admin Tata Usaha. Formulir pendaftaran Tahap 2 masih terkunci dan akan terbuka otomatis segera setelah admin ACC. Anda bisa klik "Cek Status ACC Sekarang" kapan saja atau menunggu pesan WhatsApp dari admin.';
+      }
+      if (recheckStatusBtn) recheckStatusBtn.hidden = false;
+      if (reuploadBtn) reuploadBtn.hidden = true;
+    }
+
+    if (statusAdminNotesBox && statusAdminNotesEl) {
+      if (sub.adminNotes) {
+        statusAdminNotesEl.textContent = sub.adminNotes;
+        statusAdminNotesBox.hidden = false;
+      } else {
+        statusAdminNotesEl.textContent = '';
+        statusAdminNotesBox.hidden = true;
+      }
+    }
+
+    if (statusSummaryEl) {
+      var rows = [
+        ['Nama Calon Siswa', sub.namaAnak || '-'],
+        ['Nama Orang Tua / Wali', sub.namaOrangTua || '-'],
+        ['Nomor WhatsApp', sub.noWhatsapp || '-'],
+        ['Skema & Saluran', (sub.rencanaBayar || '-') + ' (' + (sub.saluranBayar || '-') + ')'],
+        ['File Bukti Terunggah', (sub.proofDocument && sub.proofDocument.originalName) || 'Bukti Transfer'],
+      ];
+      if (sub.regCode) {
+        rows.push(['Kode Pendaftaran Tahap 2', sub.regCode]);
+      }
+      statusSummaryEl.innerHTML = rows
+        .map(function (pair) {
+          return (
+            '<div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">' +
+            '  <dt class="text-xs text-muted font-medium">' + escapeHtml(pair[0]) + '</dt>' +
+            '  <dd class="text-xs sm:text-sm font-semibold text-ink sm:text-right break-words">' + escapeHtml(pair[1]) + '</dd>' +
+            '</div>'
+          );
+        })
+        .join('');
+    }
+
+    if (statusWaBtn && window.SCHOOL_CONFIG) {
+      var waConfirmMsg =
+        "Assalamu'alaikum Admin TU BA 'Aisyiyah Pacitan, saya telah mengunggah bukti pembayaran PPDB Tahap 1.\n" +
+        'Kode Pembayaran: ' + (sub.paymentCode || '-') + '\n' +
+        'Nama Anak: ' + (sub.namaAnak || '-') + '\n' +
+        'Nama Orang Tua: ' + (sub.namaOrangTua || '-') + '\n' +
+        'Saluran: ' + (sub.saluranBayar || '-') + '\n' +
+        'Mohon bantuannya untuk verifikasi (ACC) agar saya dapat melanjutkan mengisi formulir Tahap 2. Terima kasih.';
+      statusWaBtn.setAttribute(
+        'href',
+        'https://wa.me/' + window.SCHOOL_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(waConfirmMsg)
+      );
+    }
+
+    showStage1('status', true);
+    if (sub.status === 'menunggu' && !sub.isRegistrationCompleted) {
+      startAutoPoll();
+    } else {
+      stopAutoPoll(false);
+    }
+    refreshIcons(stage1StatusWrap);
+  }
+
+  async function checkPaymentStatusFromServer(opts) {
+    if (isCheckingStatus || !window.ABA_API) return null;
+    var paymentCode = String((opts && opts.paymentCode) || '').trim().toUpperCase();
+    var accessToken = opts && opts.accessToken ? String(opts.accessToken).trim() : '';
+    var noWhatsapp = opts && opts.noWhatsapp ? String(opts.noWhatsapp).trim() : '';
+    var namaAnak = opts && opts.namaAnak ? String(opts.namaAnak).trim() : '';
+    var silent = Boolean(opts && opts.silent);
+
+    var canCheckByCode = Boolean(paymentCode && (accessToken || noWhatsapp));
+    var canCheckByPhoneName = Boolean(!paymentCode && noWhatsapp && namaAnak);
+    if (!canCheckByCode && !canCheckByPhoneName) return null;
+
+    var payload = {};
+    if (paymentCode) payload.paymentCode = paymentCode;
+    if (accessToken) payload.accessToken = accessToken;
+    if (noWhatsapp) payload.noWhatsapp = noWhatsapp;
+    if (namaAnak) payload.namaAnak = namaAnak;
+
+    isCheckingStatus = true;
+    var activeBtn = opts && opts.triggerBtn ? opts.triggerBtn : null;
+    var origBtnHtml = activeBtn ? activeBtn.innerHTML : '';
+    if (activeBtn) {
+      activeBtn.disabled = true;
+      activeBtn.textContent = 'Memeriksa status ACC...';
+    }
+    setFieldError(null, checkPayGeneralErr, '');
+
+    try {
+      var res = await window.ABA_API.checkPpdbPaymentStatus(payload);
+      var data = res && res.data;
+      if (!data) return null;
+
+      var existingSession = loadPaymentSession();
+      savePaymentSession({
+        paymentCode: data.paymentCode,
+        accessToken:
+          accessToken ||
+          (existingSession && existingSession.paymentCode === data.paymentCode ? existingSession.accessToken : null),
+        noWhatsapp: noWhatsapp || data.noWhatsapp || null,
+      });
+
+      if (data.status === 'disetujui' && !data.isRegistrationCompleted && data.approvalToken) {
+        showStage2(data);
+        toast(
+          'Bukti pembayaran ' + data.paymentCode + ' telah disetujui (ACC) admin! Formulir Tahap 2 kini terbuka.',
+          'success'
+        );
+        if (!silent) {
+          var secTop = document.getElementById('formulir-ppdb');
+          if (secTop) {
+            secTop.scrollIntoView({
+              behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              block: 'start',
+            });
+          }
+        }
+        return data;
+      }
+
+      renderPaymentStatusPanel(data);
+      if (!silent) {
+        if (data.status === 'ditolak') {
+          toast('Bukti pembayaran ditolak admin. Periksa catatan admin lalu unggah ulang.', 'warning');
+        } else if (data.isRegistrationCompleted) {
+          toast('Pendaftaran untuk kode ' + data.paymentCode + ' sudah selesai dikirim.', 'info');
+        } else {
+          toast('Status masih menunggu verifikasi (ACC) dari admin sekolah.', 'info');
+        }
+      }
+      return data;
+    } catch (err) {
+      if (silent) {
+        if (err && err.status === 404) {
+          clearPaymentSession();
+        }
+        return null;
+      }
+      var errMsg = (err && err.message) || 'Data pembayaran tidak ditemukan. Periksa kode pembayaran dan nomor WhatsApp Anda.';
+      setFieldError(null, checkPayGeneralErr, errMsg);
+      toast(errMsg, 'warning');
+      return null;
+    } finally {
+      isCheckingStatus = false;
+      if (activeBtn) {
+        activeBtn.disabled = false;
+        activeBtn.innerHTML = origBtnHtml;
+        refreshIcons(activeBtn);
+      }
     }
   }
 
@@ -719,26 +1152,272 @@
     previewContainer: document.getElementById('preview-bukti-bayar'),
     errorEl: document.getElementById('err-doc-bukti-bayar'),
     onStateChange: function (hasValidFile) {
-      if (!hasValidFile) {
-        paymentGateUnlocked = false;
-        showStage1(true);
-      }
       updateGateUI(hasValidFile);
     },
   });
+
+  if (modeNewBtn) {
+    modeNewBtn.addEventListener('click', function () {
+      showStage1('new', false);
+      updateGateUI(mainProofPicker.hasFile());
+    });
+  }
+
+  if (modeCheckBtn) {
+    modeCheckBtn.addEventListener('click', function () {
+      if (activePaymentSubmission && activePaymentSubmission.status !== 'disetujui') {
+        showStage1('status', false);
+        if (activePaymentSubmission.status === 'menunggu' && !activePaymentSubmission.isRegistrationCompleted) {
+          startAutoPoll();
+        }
+      } else {
+        showStage1('check', false);
+        var focusTarget = activeCheckMode === 'code' ? checkPayCodeInput : checkPayNamaInput;
+        if (focusTarget) focusTarget.focus();
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-open-check-status]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      var sec = document.getElementById('formulir-ppdb');
+      if (paymentGateUnlocked && approvedSubmission) {
+        if (sec) {
+          sec.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }
+        toast('Pembayaran Anda (' + approvedSubmission.paymentCode + ') sudah ACC! Silakan lanjutkan mengisi Tahap 2.', 'success');
+        return;
+      }
+      if (activePaymentSubmission && activePaymentSubmission.status !== 'disetujui') {
+        showStage1('status', false);
+        if (activePaymentSubmission.status === 'menunggu' && !activePaymentSubmission.isRegistrationCompleted) {
+          startAutoPoll();
+        }
+      } else {
+        showStage1('check', false);
+        setCheckMode('phone');
+      }
+      if (sec) {
+        sec.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+      setTimeout(function () {
+        if (stage1CheckWrap && !stage1CheckWrap.hidden && checkPayNamaInput) {
+          checkPayNamaInput.focus();
+        }
+      }, 220);
+    });
+  });
+
+  if (checkModePhoneBtn) {
+    checkModePhoneBtn.addEventListener('click', function () {
+      setCheckMode('phone');
+      if (checkPayNamaInput) checkPayNamaInput.focus();
+    });
+  }
+
+  if (checkModeCodeBtn) {
+    checkModeCodeBtn.addEventListener('click', function () {
+      setCheckMode('code');
+      if (checkPayCodeInput) checkPayCodeInput.focus();
+    });
+  }
+
+  if (copyPayCodeBtn) {
+    copyPayCodeBtn.addEventListener('click', function () {
+      var code = copyPayCodeBtn.getAttribute('data-pay-code') || (statusCodeEl ? statusCodeEl.textContent.trim() : '');
+      if (!code || code === '-') return;
+      var msg = 'Kode pembayaran ' + code + ' berhasil disalin.';
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(code).then(
+          function () { toast(msg, 'success'); },
+          function () { fallbackCopy(code, msg); }
+        );
+      } else {
+        fallbackCopy(code, msg);
+      }
+    });
+  }
+
+  if (recheckStatusBtn) {
+    recheckStatusBtn.addEventListener('click', function () {
+      var session = loadPaymentSession();
+      var code = (activePaymentSubmission && activePaymentSubmission.paymentCode) || (session && session.paymentCode) || '';
+      if (!code) {
+        showStage1('check', true);
+        return;
+      }
+      checkPaymentStatusFromServer({
+        paymentCode: code,
+        accessToken: session && session.paymentCode === code ? session.accessToken : '',
+        noWhatsapp:
+          (activePaymentSubmission && activePaymentSubmission.noWhatsapp) || (session && session.noWhatsapp) || '',
+        silent: false,
+        triggerBtn: recheckStatusBtn,
+      });
+    });
+  }
+
+  if (reuploadBtn) {
+    reuploadBtn.addEventListener('click', function () {
+      if (activePaymentSubmission) {
+        if (payNamaAnakInput && activePaymentSubmission.namaAnak) {
+          payNamaAnakInput.value = activePaymentSubmission.namaAnak;
+        }
+        if (payNamaOrtuInput && activePaymentSubmission.namaOrangTua) {
+          payNamaOrtuInput.value = activePaymentSubmission.namaOrangTua;
+        }
+        if (payNoWaInput && activePaymentSubmission.noWhatsapp) {
+          payNoWaInput.value = activePaymentSubmission.noWhatsapp;
+        }
+      }
+      clearPaymentSession();
+      activePaymentSubmission = null;
+      mainProofPicker.clear();
+      showStage1('new', true);
+      updateGateUI(false);
+      var proofInput = document.getElementById('doc-bukti-bayar');
+      if (proofInput) proofInput.focus();
+    });
+  }
+
+  if (startNewPaymentBtn) {
+    startNewPaymentBtn.addEventListener('click', function () {
+      clearPaymentSession();
+      activePaymentSubmission = null;
+      approvedSubmission = null;
+      mainProofPicker.clear();
+      if (payNamaAnakInput) payNamaAnakInput.value = '';
+      if (payNamaOrtuInput) payNamaOrtuInput.value = '';
+      if (payNoWaInput) payNoWaInput.value = '';
+      showStage1('new', true);
+      updateGateUI(false);
+      if (payNamaAnakInput) payNamaAnakInput.focus();
+    });
+  }
+
+  if (checkStatusBtn) {
+    [checkPayNamaInput, checkPayCodeInput, checkPayWaInput].forEach(function (inputEl) {
+      if (!inputEl) return;
+      inputEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          checkStatusBtn.click();
+        }
+      });
+    });
+
+    checkStatusBtn.addEventListener('click', function () {
+      var wa = checkPayWaInput ? checkPayWaInput.value.trim() : '';
+      var waOk = validatePhone(wa, true);
+      setFieldError(
+        checkPayWaInput,
+        document.getElementById('err-check-pay-wa'),
+        waOk ? '' : 'Masukkan nomor WhatsApp yang digunakan saat mengirim bukti pembayaran.'
+      );
+
+      if (activeCheckMode === 'code') {
+        var code = checkPayCodeInput ? checkPayCodeInput.value.trim().toUpperCase() : '';
+        var codeOk = /^PAY-\d{4}-\d{4,}$/.test(code);
+        setFieldError(
+          checkPayCodeInput,
+          document.getElementById('err-check-pay-code'),
+          codeOk ? '' : 'Masukkan kode pembayaran yang valid (contoh: PAY-2026-0001).'
+        );
+
+        if (!codeOk) {
+          if (checkPayCodeInput) checkPayCodeInput.focus();
+          return;
+        }
+        if (!waOk) {
+          if (checkPayWaInput) checkPayWaInput.focus();
+          return;
+        }
+
+        checkPaymentStatusFromServer({
+          paymentCode: code,
+          noWhatsapp: wa,
+          silent: false,
+          triggerBtn: checkStatusBtn,
+        });
+        return;
+      }
+
+      var namaAnak = checkPayNamaInput ? checkPayNamaInput.value.trim() : '';
+      var namaOk = namaAnak.length >= 2;
+      setFieldError(
+        checkPayNamaInput,
+        document.getElementById('err-check-pay-nama-anak'),
+        namaOk ? '' : 'Masukkan nama anak sesuai yang diisi pada Tahap 1 (minimal 2 karakter).'
+      );
+
+      if (!namaOk) {
+        if (checkPayNamaInput) checkPayNamaInput.focus();
+        return;
+      }
+      if (!waOk) {
+        if (checkPayWaInput) checkPayWaInput.focus();
+        return;
+      }
+
+      checkPaymentStatusFromServer({
+        noWhatsapp: wa,
+        namaAnak: namaAnak,
+        silent: false,
+        triggerBtn: checkStatusBtn,
+      });
+    });
+  }
 
   if (unlockBtn) {
     unlockBtn.addEventListener('click', async function () {
       if (isUnlocking) return;
 
-      var rencanaOk = Boolean(radioVal('rencana_bayar'));
+      var namaAnakStage1 = payNamaAnakInput ? payNamaAnakInput.value.trim() : '';
+      var namaOrtuStage1 = payNamaOrtuInput ? payNamaOrtuInput.value.trim() : '';
+      var waStage1 = payNoWaInput ? payNoWaInput.value.trim() : '';
+      var firstErr = null;
+
+      var anakOk = namaAnakStage1.length >= 2;
+      setFieldError(
+        payNamaAnakInput,
+        document.getElementById('err-pay-nama-anak'),
+        anakOk ? '' : 'Masukkan nama lengkap anak minimal 2 karakter.'
+      );
+      if (!anakOk && !firstErr) firstErr = payNamaAnakInput;
+
+      var ortuOk = namaOrtuStage1.length >= 2;
+      setFieldError(
+        payNamaOrtuInput,
+        document.getElementById('err-pay-nama-ortu'),
+        ortuOk ? '' : 'Masukkan nama orang tua / wali minimal 2 karakter.'
+      );
+      if (!ortuOk && !firstErr) firstErr = payNamaOrtuInput;
+
+      var waOk = validatePhone(waStage1, true);
+      setFieldError(
+        payNoWaInput,
+        document.getElementById('err-pay-no-whatsapp'),
+        waOk ? '' : 'Masukkan nomor WhatsApp aktif (contoh: 081234567890).'
+      );
+      if (!waOk && !firstErr) firstErr = payNoWaInput;
+
+      var rencanaVal = radioVal('rencana_bayar');
+      var rencanaOk = Boolean(rencanaVal);
       setFieldError(
         form.querySelector('input[name="rencana_bayar"]'),
         document.getElementById('err-rencana-bayar'),
         rencanaOk ? '' : 'Pilih skema pembayaran.'
       );
 
-      var saluranOk = Boolean(radioVal('saluran_bayar'));
+      var saluranVal = radioVal('saluran_bayar');
+      var saluranOk = Boolean(saluranVal);
       setFieldError(
         form.querySelector('input[name="saluran_bayar"]'),
         document.getElementById('err-saluran-bayar'),
@@ -746,8 +1425,17 @@
       );
 
       var proofOk = mainProofPicker.validate(true);
-      if (!rencanaOk || !saluranOk || !proofOk) {
-        toast('Unggah foto bukti pembayaran transfer yang valid terlebih dahulu.', 'warning');
+      if (!proofOk && !firstErr) firstErr = document.getElementById('doc-bukti-bayar');
+
+      if (!anakOk || !ortuOk || !waOk || !rencanaOk || !saluranOk || !proofOk) {
+        if (firstErr) {
+          firstErr.focus();
+          firstErr.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'center',
+          });
+        }
+        toast('Mohon lengkapi identitas singkat dan unggah foto bukti pembayaran yang valid.', 'warning');
         return;
       }
 
@@ -760,12 +1448,37 @@
       isUnlocking = true;
       unlockBtn.disabled = true;
       unlockBtn.setAttribute('aria-disabled', 'true');
-      unlockBtn.textContent = 'Memverifikasi bukti pembayaran...';
+      unlockBtn.textContent = 'Mengirim bukti pembayaran ke admin...';
 
       try {
-        await mainProofPicker.ensureUploaded();
-        showStage2();
-        toast('Bukti pembayaran terverifikasi! Silakan lengkapi formulir pendaftaran.', 'success');
+        var uploadedProof = await mainProofPicker.ensureUploaded();
+        var subRes = await window.ABA_API.submitPpdbPaymentSubmission({
+          academicYear: '2026/2027',
+          namaAnak: namaAnakStage1,
+          namaOrangTua: namaOrtuStage1,
+          noWhatsapp: waStage1,
+          rencanaBayar: rencanaVal,
+          saluranBayar: saluranVal,
+          buktiBayar: uploadedProof,
+        });
+
+        var created = subRes && subRes.data;
+        if (!created || !created.paymentCode) {
+          throw { message: 'Gagal menyimpan pengajuan bukti pembayaran.' };
+        }
+
+        savePaymentSession({
+          paymentCode: created.paymentCode,
+          accessToken: created.accessToken,
+          noWhatsapp: created.noWhatsapp,
+        });
+        mainProofPicker.clear();
+        renderPaymentStatusPanel(created);
+        toast(
+          'Bukti pembayaran terkirim dengan kode ' + created.paymentCode + '. Menunggu ACC admin untuk membuka Tahap 2.',
+          'success'
+        );
+
         var secTop = document.getElementById('formulir-ppdb');
         if (secTop) {
           secTop.scrollIntoView({
@@ -774,13 +1487,16 @@
           });
         }
       } catch (err) {
+        if (err && (err.status === 400 || err.status === 403 || err.status === 409)) {
+          mainProofPicker.clearCache();
+        }
         setFieldError(
           document.getElementById('doc-bukti-bayar'),
           document.getElementById('err-doc-bukti-bayar'),
-          (err && err.message) || 'Gagal mengunggah bukti pembayaran. Pastikan file gambar valid (JPG/PNG/WebP maks. 2 MB).',
+          (err && err.message) || 'Gagal mengirim bukti pembayaran. Silakan periksa kembali data dan foto Anda.',
           document.getElementById('dropzone-bukti-bayar')
         );
-        toast((err && err.message) || 'Gagal memverifikasi bukti pembayaran.', 'warning');
+        toast((err && err.message) || 'Gagal mengirim bukti pembayaran.', 'warning');
       } finally {
         isUnlocking = false;
         unlockBtn.innerHTML = origHtml;
@@ -792,8 +1508,8 @@
 
   if (backStage1Btn) {
     backStage1Btn.addEventListener('click', function () {
-      showStage1(false);
-      updateGateUI(mainProofPicker.hasFile());
+      showStage1('check', false);
+      if (checkPayCodeInput) checkPayCodeInput.focus();
     });
   }
 
@@ -1306,10 +2022,15 @@
       telpIbu: val('telp-ibu'),
       penghasilanSebulan: val('penghasilan-sebulan'),
       emailOrtu: val('email-ortu') || '-',
-      rencanaBayar: radioVal('rencana_bayar') || '-',
-      saluranBayar: radioVal('saluran_bayar') || '-',
+      rencanaBayar: (approvedSubmission && approvedSubmission.rencanaBayar) || radioVal('rencana_bayar') || '-',
+      saluranBayar: (approvedSubmission && approvedSubmission.saluranBayar) || radioVal('saluran_bayar') || '-',
+      paymentCode: (approvedSubmission && approvedSubmission.paymentCode) || '-',
       dokumenList: [
-        buktiBayarFile ? 'Bukti Bayar: ' + buktiBayarFile.name : '',
+        approvedSubmission && approvedSubmission.proofDocument && approvedSubmission.proofDocument.originalName
+          ? 'Bukti Bayar (ACC ' + approvedSubmission.paymentCode + '): ' + approvedSubmission.proofDocument.originalName
+          : buktiBayarFile
+          ? 'Bukti Bayar: ' + buktiBayarFile.name
+          : '',
         aktaFile ? 'Akta: ' + aktaFile.name : '',
         kkFile ? 'KK: ' + kkFile.name : '',
       ].filter(Boolean).join(', ') || '-',
@@ -1554,10 +2275,17 @@
       ukuranOlga: val('ukuran-olga'),
       penghasilanSebulan: val('penghasilan-sebulan'),
       emailOrtu: nullableText('email-ortu'),
-      rencanaBayar: radioVal('rencana_bayar'),
-      saluranBayar: radioVal('saluran_bayar'),
+      rencanaBayar: (approvedSubmission && approvedSubmission.rencanaBayar) || radioVal('rencana_bayar'),
+      saluranBayar: (approvedSubmission && approvedSubmission.saluranBayar) || radioVal('saluran_bayar'),
       penandatanganPernyataan: null,
       persetujuan: Boolean(consentEl && consentEl.checked),
+      paymentSubmission: approvedSubmission
+        ? {
+            id: approvedSubmission.id,
+            paymentCode: approvedSubmission.paymentCode,
+            approvalToken: approvedSubmission.approvalToken,
+          }
+        : null,
       anak: {
         namaAnak: val('nama-anak'),
         namaPanggilan: nullableText('nama-panggilan'),
@@ -1605,7 +2333,7 @@
         akta: uploadedDocs.akta,
         kk: uploadedDocs.kk,
         foto: null,
-        buktiBayar: uploadedDocs.buktiBayar,
+        buktiBayar: null,
       },
     };
   }
@@ -1730,8 +2458,16 @@
       clearAllDocCache();
     }
 
+    if (
+      err &&
+      ((err.status === 403 && /acc|pembayaran|persetujuan|ditolak/i.test(err.message || '')) ||
+        (err.status === 409 && /kode pembayaran|pembayaran/i.test(err.message || '')))
+    ) {
+      needsStage1 = true;
+    }
+
     if (needsStage1) {
-      showStage1(true);
+      showStage1('check', true);
       updateGateUI(mainProofPicker.hasFile());
     }
 
@@ -1748,14 +2484,11 @@
     e.preventDefault();
     if (isSubmitting) return;
 
-    // Hard gate: cannot proceed without valid uploaded payment proof
-    if (!paymentGateUnlocked || !mainProofPicker.hasFile()) {
-      showStage1(true);
-      mainProofPicker.validate(true);
+    // Hard gate: cannot proceed without admin-approved (ACC) payment submission
+    if (!paymentGateUnlocked || !approvedSubmission || !approvedSubmission.approvalToken) {
+      showStage1(activePaymentSubmission ? 'status' : 'new', true);
       updateGateUI(mainProofPicker.hasFile());
-      var proofInput = document.getElementById('doc-bukti-bayar');
-      if (proofInput) proofInput.focus();
-      toast('Unggah bukti pembayaran transfer terlebih dahulu di Tahap 1 sebelum mengirim pendaftaran.', 'warning');
+      toast('Bukti pembayaran harus diverifikasi dan disetujui (ACC) admin terlebih dahulu sebelum mengirim formulir Tahap 2.', 'warning');
       return;
     }
 
@@ -1804,18 +2537,7 @@
       var uploadedDocs = {
         akta: null,
         kk: null,
-        buktiBayar: null,
       };
-
-      activeSlot = {
-        key: 'bukti_bayar',
-        inputEl: document.getElementById('doc-bukti-bayar'),
-        errId: 'err-doc-bukti-bayar',
-      };
-      if (submitBtn) {
-        submitBtn.textContent = 'Memastikan bukti pembayaran...';
-      }
-      uploadedDocs.buktiBayar = await mainProofPicker.ensureUploaded();
 
       for (var i = 0; i < uploadSlots.length; i += 1) {
         var slot = uploadSlots[i];
@@ -1868,20 +2590,21 @@
         addSummaryRow('Ukuran Seragam (3 Stel)', payload.ukuranSeragamSummary);
         addSummaryRow('Orang Tua / Wali', payload.namaAyah + ' & ' + payload.namaIbu);
         addSummaryRow('Nomor WhatsApp', payload.noWa);
-        addSummaryRow('Skema & Saluran Bayar', payload.rencanaBayar + ' (' + payload.saluranBayar + ')');
+        addSummaryRow('Kode ACC & Saluran Bayar', payload.paymentCode + ' - ' + payload.rencanaBayar + ' (' + payload.saluranBayar + ')');
         addSummaryRow('Dokumen Terlampir', payload.dokumenList);
       }
 
       if (modalWaBtn && window.SCHOOL_CONFIG) {
         var waMsg =
-          "Assalamu'alaikum, saya telah mengisi Formulir Pendaftaran PPDB BA 'Aisyiyah Pacitan TA 2026/2027.\n" +
-          'Kode Referensi: ' + regCode + '\n' +
+          "Assalamu'alaikum, saya telah menyelesaikan Formulir Pendaftaran PPDB BA 'Aisyiyah Pacitan TA 2026/2027.\n" +
+          'Kode Pendaftaran: ' + regCode + '\n' +
+          'Kode ACC Pembayaran: ' + payload.paymentCode + '\n' +
           'Nama Anak: ' + payload.namaAnak + ' (' + payload.jenisKelamin + ')\n' +
           'TTL: ' + payload.ttlAnak + '\n' +
           'Kelompok & Program: ' + payload.kelompokShort + ' / ' + payload.programKelas + '\n' +
           'Ukuran Seragam: ' + payload.ukuranSeragamSummary + '\n' +
           'Orang Tua: ' + payload.namaAyah + ' & ' + payload.namaIbu + '\n' +
-          'Pembayaran: ' + payload.rencanaBayar + ' via ' + payload.saluranBayar + ' (bukti transfer sudah diunggah di website).';
+          'Pembayaran: ' + payload.rencanaBayar + ' via ' + payload.saluranBayar + ' (sudah ACC admin).';
         modalWaBtn.setAttribute(
           'href',
           'https://wa.me/' + window.SCHOOL_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(waMsg)
@@ -1890,10 +2613,15 @@
 
       clearDraft();
       clearAllDocCache();
+      clearPaymentSession();
+      activePaymentSubmission = null;
+      approvedSubmission = null;
       if (draftStatusEl) {
         draftStatusEl.textContent = 'Pendaftaran terkirim (' + regCode + '). Draft browser dibersihkan.';
       }
-      toast('Pendaftaran dan bukti pembayaran berhasil disimpan dengan kode ' + regCode + '.', 'success');
+      showStage1('new', true);
+      updateGateUI(false);
+      toast('Pendaftaran berhasil disimpan dengan kode ' + regCode + '.', 'success');
       openModal();
     } catch (err) {
       applyBackendErrors(err, activeSlot);
@@ -1910,10 +2638,8 @@
 
   function resetAllFormUI() {
     clearDraft();
-    clearAllDocCache();
-    if (mainProofPicker) mainProofPicker.clear();
-    showStage1(true);
-    updateGateUI(false);
+    uploadedDocCache.akta = null;
+    uploadedDocCache.kk = null;
 
     setTimeout(function () {
       form.querySelectorAll('[aria-invalid]').forEach(function (el) {
@@ -1924,17 +2650,23 @@
         err.textContent = '';
         err.hidden = true;
       });
-      form.querySelectorAll('[data-dropzone]').forEach(function (dz) {
-        dz.classList.remove('has-file', 'is-error');
-        var pv = dz.querySelector('[data-file-preview]');
-        if (pv) {
-          pv.innerHTML = '';
-          pv.hidden = true;
-        }
-      });
+      if (stage2El) {
+        stage2El.querySelectorAll('[data-dropzone]').forEach(function (dz) {
+          dz.classList.remove('has-file', 'is-error');
+          var pv = dz.querySelector('[data-file-preview]');
+          if (pv) {
+            pv.innerHTML = '';
+            pv.hidden = true;
+          }
+        });
+      }
       if (ageHint) ageHint.textContent = 'Patokan usia dihitung per 1 Juli 2026.';
       if (draftStatusEl) draftStatusEl.textContent = 'Pengisian tersimpan otomatis sebagai draft di browser ini.';
-      updateKartuPendaftaran();
+      if (approvedSubmission && paymentGateUnlocked) {
+        prefillStage2FromSubmission(approvedSubmission);
+      } else {
+        updateKartuPendaftaran();
+      }
     }, 0);
   }
 
@@ -1976,14 +2708,57 @@
       uploadedDocCache.kk = null;
       if (ageHint) ageHint.textContent = 'Patokan usia dihitung per 1 Juli 2026.';
       if (draftStatusEl) draftStatusEl.textContent = 'Draft isian formulir berhasil dibersihkan.';
-      updateKartuPendaftaran();
+      if (approvedSubmission && paymentGateUnlocked) {
+        prefillStage2FromSubmission(approvedSubmission);
+      } else {
+        updateKartuPendaftaran();
+      }
       toast('Draft isian formulir berhasil dibersihkan.', 'info');
     });
   }
 
-  // Initial state: Stage 1 locked until valid payment proof uploaded; restore saved field draft silently
+  // Initial state: Stage 2 locked until server confirms Admin ACC; auto-check saved session or ?pay= query param
   restoreDraft();
   updateKartuPendaftaran();
-  showStage1(true);
+  showStage1('new', true);
   updateGateUI(false);
+
+  (function initPaymentGateState() {
+    var params = new URLSearchParams(window.location.search || '');
+    var urlPayCode = (params.get('pay') || '').trim().toUpperCase();
+    var savedSession = loadPaymentSession();
+
+    if (urlPayCode && /^PAY-\d{4}-\d{4,}$/.test(urlPayCode)) {
+      if (savedSession && savedSession.paymentCode === urlPayCode && savedSession.accessToken) {
+        checkPaymentStatusFromServer({
+          paymentCode: urlPayCode,
+          accessToken: savedSession.accessToken,
+          silent: false,
+        });
+      } else {
+        showStage1('check', true);
+        setCheckMode('code');
+        if (checkPayCodeInput) checkPayCodeInput.value = urlPayCode;
+        var sec = document.getElementById('formulir-ppdb');
+        if (sec) {
+          sec.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+        if (checkPayWaInput) checkPayWaInput.focus();
+        toast(
+          'Kode pembayaran ' + urlPayCode + ' terdeteksi. Masukkan nomor WhatsApp terdaftar untuk membuka Tahap 2.',
+          'info'
+        );
+      }
+      return;
+    }
+
+    if (savedSession && savedSession.paymentCode && (savedSession.accessToken || savedSession.noWhatsapp)) {
+      checkPaymentStatusFromServer({
+        paymentCode: savedSession.paymentCode,
+        accessToken: savedSession.accessToken || '',
+        noWhatsapp: savedSession.noWhatsapp || '',
+        silent: true,
+      });
+    }
+  })();
 })();

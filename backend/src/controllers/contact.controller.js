@@ -33,6 +33,16 @@ const updateContactStatus = asyncHandler(async (req, res) => {
   });
 });
 
+const replyContactByEmail = asyncHandler(async (req, res) => {
+  const result = await contactService.replyContactByEmail(req.params.id, req.body);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: `Balasan email berhasil dikirim ke ${result.emailSentTo}.`,
+    data: result
+  });
+});
+
 const deleteContact = asyncHandler(async (req, res) => {
   const deleted = await contactService.deleteContact(req.params.id);
 
@@ -47,5 +57,6 @@ module.exports = {
   createPublicContact,
   listAdminContacts,
   updateContactStatus,
+  replyContactByEmail,
   deleteContact
 };

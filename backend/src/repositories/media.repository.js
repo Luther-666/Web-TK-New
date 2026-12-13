@@ -88,7 +88,7 @@ async function countMediaReferences(mediaId, clientArg) {
       (SELECT COUNT(*)::int FROM school_facilities WHERE media_id = $1::uuid OR image_url = $2) +
       (SELECT COUNT(*)::int FROM gallery_items WHERE media_id = $1::uuid OR image_url = $2) +
       (SELECT COUNT(*)::int FROM school_achievements WHERE media_id = $1::uuid OR image_url = $2) +
-      (SELECT COUNT(*)::int FROM site_settings WHERE value->>'photoMediaId' = $1::text OR value->>'photoUrl' = $2) +
+      (SELECT COUNT(*)::int FROM site_settings WHERE value->>'photoMediaId' = $1::text OR value->>'photoUrl' = $2 OR value::text LIKE '%' || $1::text || '%') +
       (SELECT COUNT(*)::int FROM news_articles WHERE image_url = $2)
     ) AS ref_count`,
     [mediaId, mediaUrl]

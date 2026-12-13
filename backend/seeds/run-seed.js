@@ -290,6 +290,104 @@ const INITIAL_PRINCIPAL_GREETING = {
   ]
 };
 
+const INITIAL_ABOUT_SCHOOL = {
+  heading: 'Rumah belajar pertama yang hangat bagi buah hati Anda',
+  description:
+    "Sebagai bagian dari jaringan pendidikan anak usia dini 'Aisyiyah, Bustanul Athfal Aisyiyah Pacitan memadukan pembinaan nilai keislaman dan Kemuhammadiyahan dengan aktivitas bermain yang mendorong keberanian anak bertanya dan mencoba.",
+  primaryPhotoUrl: 'assets/images/hero/about-1.jpg',
+  primaryPhotoAlt: 'Guru membacakan buku cerita bergambar kepada anak-anak di kelas',
+  secondaryPhotoUrl: 'assets/images/hero/about-2.jpg',
+  secondaryPhotoAlt: 'Anak-anak Bustanul Athfal Aisyiyah Pacitan berdoa bersama sebelum memulai kegiatan',
+  highlights: [
+    {
+      title: 'Islami',
+      description:
+        'Pembiasaan doa harian, surat pendek, dan adab bersikap ditanamkan lewat contoh nyata guru.'
+    },
+    {
+      title: 'Ceria',
+      description:
+        'Kegiatan belajar dirangkai melalui permainan edukatif, gerak, lagu, dan eksplorasi tanpa tekanan.'
+    },
+    {
+      title: 'Mandiri',
+      description:
+        'Anak dilatih merapikan perlengkapan sendiri, berbagi dengan teman, dan berani bercerita.'
+    }
+  ],
+  ctaLabel: 'Baca profil Bustanul Athfal Aisyiyah Pacitan'
+};
+
+const INITIAL_FEATURED_PROGRAMS = {
+  heading: 'Dua Program Unggulan Bustanul Athfal Aisyiyah Pacitan',
+  subtitle:
+    'Memadukan eksplorasi sains yang menumbuhkan nalar kritis dengan pembiasaan nilai religius sejak usia dini.',
+  programs: [
+    {
+      badge: 'A. Program Sains',
+      title: 'Program Sains',
+      tagline: 'Eksplorasi, Percobaan Sederhana & Nalar Kritis',
+      imageUrl: 'assets/images/activities/berkebun.jpg',
+      imageAlt: 'Anak-anak mengikuti eksplorasi sains dan merawat tanaman pada Program Sains',
+      points: [
+        'Mengenalkan anak pada dunia sains melalui kegiatan eksplorasi alam dan percobaan sederhana yang aman serta menyenangkan.',
+        'Mengembangkan rasa ingin tahu, kreativitas, keberanian bertanya, dan kemampuan berpikir kritis anak sejak dini.'
+      ],
+      footerTag: 'Eksplorasi & Percobaan',
+      theme: 'sage'
+    },
+    {
+      badge: 'B. Program Religius',
+      title: 'Program Religius',
+      tagline: 'Nilai Keagamaan, Akhlak Mulia & Kebiasaan Positif',
+      imageUrl: 'assets/images/hero/about-2.jpg',
+      imageAlt: 'Anak-anak berdoa bersama guru dalam pembiasaan Program Religius',
+      points: [
+        "Membiasakan anak mengenal dan menerapkan nilai-nilai keagamaan melalui doa harian, Dawamul Qur'an, praktik wudhu, dan shalat dhuha.",
+        'Menanamkan karakter islami, akhlak santun, kedisiplinan, dan kebiasaan positif sejak dini melalui teladan para guru.'
+      ],
+      footerTag: 'Karakter & Ibadah',
+      theme: 'peach'
+    }
+  ]
+};
+
+const INITIAL_TEACHERS_TEAM = {
+  heading: 'Tim Tenaga Pendidik',
+  subtitle:
+    'Para guru pendamping yang sabar, komunikatif, dan berpengalaman dalam mendampingi tumbuh kembang anak usia 4-6 tahun di setiap kelompok belajar.',
+  teachers: [
+    {
+      name: 'Pendamping Kelas A1',
+      role: 'Wali Kelas Kelompok A1',
+      description: 'Pendampingan adaptasi dini, kemandirian, dan bermain sensori.',
+      photoUrl: null,
+      photoAlt: 'Foto Pendamping Kelas A1'
+    },
+    {
+      name: 'Pendamping Kelas A2',
+      role: 'Wali Kelas Kelompok A2',
+      description: 'Pembiasaan doa harian, motorik halus, dan interaksi sosial.',
+      photoUrl: null,
+      photoAlt: 'Foto Pendamping Kelas A2'
+    },
+    {
+      name: 'Pendamping Kelas B1',
+      role: 'Wali Kelas Kelompok B1',
+      description: 'Penguatan pra-literasi, pra-numerasi, dan kesiapan SD.',
+      photoUrl: null,
+      photoAlt: 'Foto Pendamping Kelas B1'
+    },
+    {
+      name: 'Pembimbing Ibadah & Tahfidz',
+      role: 'Pendamping Tahfidz & Sentra',
+      description: "Bimbingan surat pendek Juz 'Amma dan praktik ibadah harian.",
+      photoUrl: null,
+      photoAlt: 'Foto Pembimbing Ibadah & Tahfidz'
+    }
+  ]
+};
+
 const INITIAL_HERO_SLIDES = [
   {
     imageUrl: 'assets/images/hero/hero-main.jpg',
@@ -557,6 +655,30 @@ async function seedSiteContent(pool) {
   );
   summary.settingsInserted += hallwaySettingRes.rowCount;
 
+  const aboutSettingRes = await pool.query(
+    `INSERT INTO site_settings (key, value)
+     VALUES ('about_school', $1::jsonb)
+     ON CONFLICT (key) DO NOTHING`,
+    [JSON.stringify(INITIAL_ABOUT_SCHOOL)]
+  );
+  summary.settingsInserted += aboutSettingRes.rowCount;
+
+  const programsSettingRes = await pool.query(
+    `INSERT INTO site_settings (key, value)
+     VALUES ('featured_programs', $1::jsonb)
+     ON CONFLICT (key) DO NOTHING`,
+    [JSON.stringify(INITIAL_FEATURED_PROGRAMS)]
+  );
+  summary.settingsInserted += programsSettingRes.rowCount;
+
+  const teachersSettingRes = await pool.query(
+    `INSERT INTO site_settings (key, value)
+     VALUES ('teachers_team', $1::jsonb)
+     ON CONFLICT (key) DO NOTHING`,
+    [JSON.stringify(INITIAL_TEACHERS_TEAM)]
+  );
+  summary.settingsInserted += teachersSettingRes.rowCount;
+
   const heroCountRes = await pool.query('SELECT COUNT(*)::int AS total FROM hero_slides');
   if (Number(heroCountRes.rows[0].total) === 0) {
     for (const slide of INITIAL_HERO_SLIDES) {
@@ -699,6 +821,9 @@ module.exports = {
   INITIAL_HERO_CONTENT,
   INITIAL_PRINCIPAL_GREETING,
   INITIAL_HALLWAY_INFO,
+  INITIAL_ABOUT_SCHOOL,
+  INITIAL_FEATURED_PROGRAMS,
+  INITIAL_TEACHERS_TEAM,
   INITIAL_HERO_SLIDES,
   INITIAL_FACILITIES,
   INITIAL_GALLERY_ITEMS,

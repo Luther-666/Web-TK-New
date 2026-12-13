@@ -164,6 +164,53 @@ async function uploadDoc(docType, buffer, filename, contentType) {
   return res;
 }
 
+async function createApprovedPaymentSubmission(adminToken, overrides = {}) {
+  const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti-transfer.png', 'image/png');
+  expect(buktiRes.status).toBe(201);
+
+  const subRes = await request(app)
+    .post('/api/ppdb/payment-submissions')
+    .send({
+      academicYear: '2026/2027',
+      namaAnak: overrides.namaAnak || 'Muhammad Zaidan Alfarizi',
+      namaOrangTua: overrides.namaOrangTua || 'Ahmad Fauzan',
+      noWhatsapp: overrides.noWhatsapp || '0812-3456-7890',
+      rencanaBayar: overrides.rencanaBayar || 'Transfer Lunas',
+      saluranBayar: overrides.saluranBayar || 'Transfer Bank BSI',
+      buktiBayar: {
+        id: buktiRes.body.data.id,
+        uploadToken: buktiRes.body.data.uploadToken
+      }
+    });
+  expect(subRes.status).toBe(201);
+
+  const subId = subRes.body.data.id;
+  const paymentCode = subRes.body.data.paymentCode;
+  const accessToken = subRes.body.data.accessToken;
+
+  const accRes = await request(app)
+    .patch(`/api/admin/ppdb/payments/${subId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ status: 'disetujui', adminNotes: 'Transfer masuk terverifikasi' });
+  expect(accRes.status).toBe(200);
+
+  const statusRes = await request(app)
+    .post('/api/ppdb/payment-submissions/status')
+    .send({ paymentCode, accessToken });
+  expect(statusRes.status).toBe(200);
+  expect(statusRes.body.data.approvalToken).toBeTruthy();
+
+  return {
+    paymentSubmission: {
+      id: subId,
+      paymentCode,
+      approvalToken: statusRes.body.data.approvalToken
+    },
+    accessToken,
+    proofDocumentId: buktiRes.body.data.id
+  };
+}
+
 describe('PPDB Secure Uploads, Transactional Registration & Admin Management', () => {
   beforeAll(async () => {
     await ensureTestDbReady();
@@ -313,50 +360,60 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
   });
 
   it('3. Review Focus #1: rejects wrong uploadToken (403), cross-type doc slot (400), missing doc (400), duplicate slot ID (400) with atomic rollback', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
+
     const aktaRes = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
-    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
     const akta = aktaRes.body.data;
     const kk = kkRes.body.data;
-    const bukti = buktiRes.body.data;
 
-    const wrongTokenPayload = buildValidRegistrationPayload({
-      akta: { id: akta.id, uploadToken: '0'.repeat(64) },
-      kk: { id: kk.id, uploadToken: kk.uploadToken },
-      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
-    });
+    const wrongTokenPayload = buildValidRegistrationPayload(
+      {
+        akta: { id: akta.id, uploadToken: '0'.repeat(64) },
+        kk: { id: kk.id, uploadToken: kk.uploadToken }
+      },
+      { paymentSubmission }
+    );
     const wrongTokenRes = await request(app)
       .post('/api/ppdb/registrations')
       .send(wrongTokenPayload);
     expect(wrongTokenRes.status).toBe(403);
     expect(wrongTokenRes.body.success).toBe(false);
 
-    const crossTypePayload = buildValidRegistrationPayload({
-      akta: { id: kk.id, uploadToken: kk.uploadToken },
-      kk: { id: akta.id, uploadToken: akta.uploadToken },
-      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
-    });
+    const crossTypePayload = buildValidRegistrationPayload(
+      {
+        akta: { id: kk.id, uploadToken: kk.uploadToken },
+        kk: { id: akta.id, uploadToken: akta.uploadToken }
+      },
+      { paymentSubmission }
+    );
     const crossTypeRes = await request(app)
       .post('/api/ppdb/registrations')
       .send(crossTypePayload);
     expect(crossTypeRes.status).toBe(400);
     expect(crossTypeRes.body.success).toBe(false);
 
-    const missingDocPayload = buildValidRegistrationPayload({
-      akta: { id: '11111111-1111-4111-8111-111111111111', uploadToken: akta.uploadToken },
-      kk: { id: kk.id, uploadToken: kk.uploadToken },
-      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
-    });
+    const missingDocPayload = buildValidRegistrationPayload(
+      {
+        akta: { id: '11111111-1111-4111-8111-111111111111', uploadToken: akta.uploadToken },
+        kk: { id: kk.id, uploadToken: kk.uploadToken }
+      },
+      { paymentSubmission }
+    );
     const missingDocRes = await request(app)
       .post('/api/ppdb/registrations')
       .send(missingDocPayload);
     expect(missingDocRes.status).toBe(400);
 
-    const dupSlotPayload = buildValidRegistrationPayload({
-      akta: { id: akta.id, uploadToken: akta.uploadToken },
-      kk: { id: akta.id, uploadToken: akta.uploadToken },
-      buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
-    });
+    const dupSlotPayload = buildValidRegistrationPayload(
+      {
+        akta: { id: akta.id, uploadToken: akta.uploadToken },
+        kk: { id: akta.id, uploadToken: akta.uploadToken }
+      },
+      { paymentSubmission }
+    );
     const dupSlotRes = await request(app)
       .post('/api/ppdb/registrations')
       .send(dupSlotPayload);
@@ -365,10 +422,10 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const missingWaliPayload = buildValidRegistrationPayload(
       {
         akta: { id: akta.id, uploadToken: akta.uploadToken },
-        kk: { id: kk.id, uploadToken: kk.uploadToken },
-        buktiBayar: { id: bukti.id, uploadToken: bukti.uploadToken }
+        kk: { id: kk.id, uploadToken: kk.uploadToken }
       },
       {
+        paymentSubmission,
         penandatanganPernyataan: 'Wali Lainnya',
         wali: null
       }
@@ -395,19 +452,22 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
   });
 
   it('4. POST /api/ppdb/registrations persists full registration, wali, family health, disease histories, and claims documents atomically', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
+
     const aktaRes = await uploadDoc('akta', createPdfBuffer('AktaValid'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
     const fotoRes = await uploadDoc('foto', createJpegBuffer(), 'foto.jpg', 'image/jpeg');
-    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const payload = buildValidRegistrationPayload(
       {
         akta: { id: aktaRes.body.data.id, uploadToken: aktaRes.body.data.uploadToken },
         kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken },
-        foto: { id: fotoRes.body.data.id, uploadToken: fotoRes.body.data.uploadToken },
-        buktiBayar: { id: buktiRes.body.data.id, uploadToken: buktiRes.body.data.uploadToken }
+        foto: { id: fotoRes.body.data.id, uploadToken: fotoRes.body.data.uploadToken }
       },
       {
+        paymentSubmission,
         penandatanganPernyataan: 'Wali Lainnya',
         wali: {
           relationStatus: 'Kakek',
@@ -424,8 +484,10 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(res.body.data).toMatchObject({
       id: expect.any(String),
       regCode: expect.stringMatching(/^ABA-2026-\d{4}$/),
+      paymentCode: paymentSubmission.paymentCode,
       academicYear: '2026/2027',
-      status: 'baru'
+      status: 'baru',
+      hasPaymentProof: true
     });
     expect(res.body.data.regCode).toBe('ABA-2026-0001');
     expect(res.body.data.submittedAt).toBeDefined();
@@ -433,12 +495,13 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const regId = res.body.data.id;
 
     const regDb = await query(
-      "SELECT id, reg_code, TO_CHAR(tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, penandatangan_pernyataan FROM ppdb_registrations WHERE id = $1",
+      "SELECT id, reg_code, TO_CHAR(tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, penandatangan_pernyataan, payment_submission_id FROM ppdb_registrations WHERE id = $1",
       [regId]
     );
     expect(regDb.rows).toHaveLength(1);
     expect(regDb.rows[0].tanggal_lahir).toBe('2021-05-22');
     expect(regDb.rows[0].penandatangan_pernyataan).toBe('Wali Lainnya');
+    expect(regDb.rows[0].payment_submission_id).toBe(paymentSubmission.id);
 
     const parentsDb = await query(
       'SELECT parent_role, full_name FROM ppdb_parents WHERE registration_id = $1 ORDER BY parent_role ASC',
@@ -469,34 +532,51 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(docsDb.rows).toHaveLength(4);
   });
 
-  it('5. Review Focus #1 (reuse): rejects re-submission with already-claimed documents (409 Conflict)', async () => {
+  it('5. Review Focus #1 (reuse): rejects re-submission with already-claimed documents or payment approval (409 Conflict)', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+    const { paymentSubmission: pay1 } = await createApprovedPaymentSubmission(token);
+    const { paymentSubmission: pay2 } = await createApprovedPaymentSubmission(token);
+
     const aktaRes = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta.pdf', 'application/pdf');
     const kkRes = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
-    const buktiRes = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
 
     const docs = {
       akta: { id: aktaRes.body.data.id, uploadToken: aktaRes.body.data.uploadToken },
-      kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken },
-      buktiBayar: { id: buktiRes.body.data.id, uploadToken: buktiRes.body.data.uploadToken }
+      kk: { id: kkRes.body.data.id, uploadToken: kkRes.body.data.uploadToken }
     };
 
     const firstRes = await request(app)
       .post('/api/ppdb/registrations')
-      .send(buildValidRegistrationPayload(docs));
+      .send(buildValidRegistrationPayload(docs, { paymentSubmission: pay1 }));
     expect(firstRes.status).toBe(201);
 
-    const reuseRes = await request(app)
+    const reusePayRes = await request(app)
       .post('/api/ppdb/registrations')
       .send(
         buildValidRegistrationPayload(docs, {
+          paymentSubmission: pay1,
+          anak: {
+            namaAnak: 'Calon Kedua Pakai Kode Bayar Lama',
+            nikAnak: '3501012205210099'
+          }
+        })
+      );
+    expect(reusePayRes.status).toBe(409);
+
+    const reuseDocRes = await request(app)
+      .post('/api/ppdb/registrations')
+      .send(
+        buildValidRegistrationPayload(docs, {
+          paymentSubmission: pay2,
           anak: {
             namaAnak: 'Calon Kedua Pakai Berkas Lama',
             nikAnak: '3501012205210099'
           }
         })
       );
-    expect(reuseRes.status).toBe(409);
-    expect(reuseRes.body.success).toBe(false);
+    expect(reuseDocRes.status).toBe(409);
+    expect(reuseDocRes.body.success).toBe(false);
 
     const regCount = await query('SELECT COUNT(*)::int AS total FROM ppdb_registrations');
     expect(Number(regCount.rows[0].total)).toBe(1);
@@ -525,30 +605,38 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const uploadPair = async (label) => {
       const a = await uploadDoc('akta', createPdfBuffer(label), `akta-${label}.pdf`, 'application/pdf');
       const k = await uploadDoc('kk', createPngBuffer(), `kk-${label}.png`, 'image/png');
-      const b = await uploadDoc('bukti_bayar', createPngBuffer(), `bukti-${label}.png`, 'image/png');
+      const { paymentSubmission } = await createApprovedPaymentSubmission(token);
       return {
-        akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
+        docs: {
+          akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
+          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        },
+        paymentSubmission
       };
     };
 
+    const p1 = await uploadPair('1');
     const r1 = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('1'), {
+      buildValidRegistrationPayload(p1.docs, {
+        paymentSubmission: p1.paymentSubmission,
         kelompokBelajar: 'kelompok-a',
         programKelas: 'Reguler (07.00-10.30 WIB)',
         anak: { namaAnak: 'Aisyah Putri 100%', nikAnak: '3501012205210010' }
       })
     );
+    const p2 = await uploadPair('2');
     const r2 = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('2'), {
+      buildValidRegistrationPayload(p2.docs, {
+        paymentSubmission: p2.paymentSubmission,
         kelompokBelajar: 'kelompok-b',
         programKelas: 'Full Day + MBG (s.d. 12.30 WIB)',
         anak: { namaAnak: 'Bilal Hakim', nikAnak: '3501012205210010' }
       })
     );
+    const p3 = await uploadPair('3');
     const r3 = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('3'), {
+      buildValidRegistrationPayload(p3.docs, {
+        paymentSubmission: p3.paymentSubmission,
         kelompokBelajar: 'kelompok-b',
         programKelas: 'Full Day Non MBG (s.d. 12.30 WIB)',
         anak: { namaAnak: 'Citra Kirana', nikAnak: '3501012205210020' }
@@ -627,14 +715,16 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const a = await uploadDoc('akta', createPdfBuffer('DetailAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
-    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
 
     const created = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload({
-        akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
-      })
+      buildValidRegistrationPayload(
+        {
+          akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
+          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        },
+        { paymentSubmission }
+      )
     );
     const regId = created.body.data.id;
 
@@ -765,22 +855,28 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const uploadPair = async (label) => {
       const a = await uploadDoc('akta', createPdfBuffer(label), `akta-${label}.pdf`, 'application/pdf');
       const k = await uploadDoc('kk', createPngBuffer(), `kk-${label}.png`, 'image/png');
-      const b = await uploadDoc('bukti_bayar', createPngBuffer(), `bukti-${label}.png`, 'image/png');
+      const { paymentSubmission } = await createApprovedPaymentSubmission(token);
       return {
-        akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-        kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-        buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
+        docs: {
+          akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
+          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
+        },
+        paymentSubmission
       };
     };
 
     const sharedNik = '3501012205210088';
+    const pair1 = await uploadPair('first');
     const firstReg = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('first'), {
+      buildValidRegistrationPayload(pair1.docs, {
+        paymentSubmission: pair1.paymentSubmission,
         anak: { nikAnak: sharedNik }
       })
     );
+    const pair2 = await uploadPair('second');
     const secondReg = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('second'), {
+      buildValidRegistrationPayload(pair2.docs, {
+        paymentSubmission: pair2.paymentSubmission,
         anak: { nikAnak: sharedNik }
       })
     );
@@ -833,8 +929,10 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
       .send({ status: 'diterima', adminNotes: 'Mencoba menerima NIK duplikat' });
     expect(conflictAcceptRes.status).toBe(409);
 
+    const pair3 = await uploadPair('third');
     const newDuplicateSubmitRes = await request(app).post('/api/ppdb/registrations').send(
-      buildValidRegistrationPayload(await uploadPair('third'), {
+      buildValidRegistrationPayload(pair3.docs, {
+        paymentSubmission: pair3.paymentSubmission,
         anak: { nikAnak: sharedNik }
       })
     );
@@ -847,16 +945,16 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
 
     const a = await uploadDoc('akta', createPdfBuffer('CsvAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
-    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
 
     const regRes = await request(app).post('/api/ppdb/registrations').send(
       buildValidRegistrationPayload(
         {
           akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
-          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-          buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
+          kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken }
         },
         {
+          paymentSubmission,
           anak: {
             namaAnak: '=SUM(1,2)',
             namaPanggilan: '+cmd|calc'
@@ -898,17 +996,17 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const a = await uploadDoc('akta', createPdfBuffer('DelAkta'), 'akta.pdf', 'application/pdf');
     const k = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
     const f = await uploadDoc('foto', createJpegBuffer(), 'foto.jpg', 'image/jpeg');
-    const b = await uploadDoc('bukti_bayar', createPngBuffer(), 'bukti.png', 'image/png');
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
 
     const regRes = await request(app).post('/api/ppdb/registrations').send(
       buildValidRegistrationPayload(
         {
           akta: { id: a.body.data.id, uploadToken: a.body.data.uploadToken },
           kk: { id: k.body.data.id, uploadToken: k.body.data.uploadToken },
-          foto: { id: f.body.data.id, uploadToken: f.body.data.uploadToken },
-          buktiBayar: { id: b.body.data.id, uploadToken: b.body.data.uploadToken }
+          foto: { id: f.body.data.id, uploadToken: f.body.data.uploadToken }
         },
         {
+          paymentSubmission,
           penandatanganPernyataan: 'Wali Lainnya',
           wali: {
             relationStatus: 'Bibi',
@@ -1167,37 +1265,36 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     expect(detailRes.body.data.documents[0].originalName).toBe('struk-bri.png');
   });
 
-  it('17. Full-form registration requires documents.buktiBayar (400 if missing) and allows omitting Surat Pernyataan, familyHealth, diseases, and pas foto', async () => {
+  it('17. Full-form registration requires approved paymentSubmission (400 if missing) and allows omitting Surat Pernyataan, familyHealth, diseases, and pas foto', async () => {
     const admin = await createTestAdmin();
     const token = signTestToken(admin);
 
     const akta = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta-lengkap.pdf', 'application/pdf');
     const kk = await uploadDoc('kk', createPdfBuffer('KK'), 'kk-lengkap.pdf', 'application/pdf');
-    const bukti = await uploadDoc('bukti_bayar', createPngBuffer(), 'struk-bsi-lengkap.png', 'image/png');
     expect(akta.status).toBe(201);
     expect(kk.status).toBe(201);
-    expect(bukti.status).toBe(201);
 
-    // Reject when buktiBayar is missing
-    const missingProofPayload = buildValidRegistrationPayload({
+    // Reject when paymentSubmission is missing
+    const missingPayPayload = buildValidRegistrationPayload({
       akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
       kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken }
     });
-    const missingProofRes = await request(app).post('/api/ppdb/registrations').send(missingProofPayload);
-    expect(missingProofRes.status).toBe(400);
-    expect(missingProofRes.body.errors).toEqual(
-      expect.arrayContaining([expect.objectContaining({ field: 'documents.buktiBayar' })])
+    const missingPayRes = await request(app).post('/api/ppdb/registrations').send(missingPayPayload);
+    expect(missingPayRes.status).toBe(400);
+    expect(missingPayRes.body.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'paymentSubmission' })])
     );
 
-    // Succeed when buktiBayar is present even without Surat Pernyataan, familyHealth, riwayatPenyakit, and foto
+    // Succeed when paymentSubmission is ACC'd by admin even without Surat Pernyataan, familyHealth, riwayatPenyakit, and foto
+    const { paymentSubmission } = await createApprovedPaymentSubmission(token);
     const payload = buildValidRegistrationPayload(
       {
         akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
         kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken },
-        foto: null,
-        buktiBayar: { id: bukti.body.data.id, uploadToken: bukti.body.data.uploadToken }
+        foto: null
       },
       {
+        paymentSubmission,
         penandatanganPernyataan: null,
         keluargaKesehatan: {},
         riwayatPenyakit: []
@@ -1207,16 +1304,297 @@ describe('PPDB Secure Uploads, Transactional Registration & Admin Management', (
     const regRes = await request(app).post('/api/ppdb/registrations').send(payload);
     expect(regRes.status).toBe(201);
     expect(regRes.body.data.hasPaymentProof).toBe(true);
+    expect(regRes.body.data.paymentCode).toBe(paymentSubmission.paymentCode);
 
     const detailRes = await request(app)
       .get(`/api/admin/ppdb/${regRes.body.data.id}`)
       .set('Authorization', `Bearer ${token}`);
     expect(detailRes.status).toBe(200);
     expect(detailRes.body.data.registration.penandatanganPernyataan).toBeNull();
+    expect(detailRes.body.data.registration.paymentCode).toBe(paymentSubmission.paymentCode);
     expect(detailRes.body.data.documents.map((d) => d.docType).sort()).toEqual([
       'akta',
       'bukti_bayar',
       'kk'
     ]);
+  });
+
+  it('18. Admin ACC Payment Gate end-to-end: blocks Stage 2 until Admin ACC, protects proof from orphan cleanup, unlocks via phone or accessToken, and blocks replay', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+
+    // Unauthenticated admin payment routes blocked
+    expect((await request(app).get('/api/admin/ppdb/payments')).status).toBe(401);
+
+    // Step 1: Parent uploads payment proof & submits Stage 1
+    const proofUpload = await uploadDoc('bukti_bayar', createPngBuffer(), 'struk-bsi.png', 'image/png');
+    expect(proofUpload.status).toBe(201);
+
+    const submitPayRes = await request(app)
+      .post('/api/ppdb/payment-submissions')
+      .send({
+        namaAnak: 'Nadia Azzahra',
+        namaOrangTua: 'Bapak Hendra',
+        noWhatsapp: '0813-5555-7777',
+        rencanaBayar: 'Transfer Lunas',
+        saluranBayar: 'Transfer Bank BSI',
+        buktiBayar: {
+          id: proofUpload.body.data.id,
+          uploadToken: proofUpload.body.data.uploadToken
+        }
+      });
+    expect(submitPayRes.status).toBe(201);
+    expect(submitPayRes.body.data).toMatchObject({
+      paymentCode: 'PAY-2026-0001',
+      status: 'menunggu',
+      namaAnak: 'Nadia Azzahra',
+      isRegistrationCompleted: false
+    });
+    expect(submitPayRes.body.data.accessToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(submitPayRes.body.data.approvalToken).toBeUndefined();
+
+    const { id: subId, paymentCode, accessToken } = submitPayRes.body.data;
+
+    // Backdate proof doc to 4 hours ago and trigger orphan cleanup via another upload: proof MUST survive!
+    await query("UPDATE ppdb_documents SET created_at = NOW() - INTERVAL '4 hours' WHERE id = $1", [
+      proofUpload.body.data.id
+    ]);
+    const akta = await uploadDoc('akta', createPdfBuffer('Akta'), 'akta.pdf', 'application/pdf');
+    const kk = await uploadDoc('kk', createPngBuffer(), 'kk.png', 'image/png');
+    expect(akta.status).toBe(201);
+    expect(kk.status).toBe(201);
+
+    const survivedCheck = await query('SELECT id FROM ppdb_documents WHERE id = $1', [proofUpload.body.data.id]);
+    expect(survivedCheck.rows).toHaveLength(1);
+
+    // Status check while pending returns NO approvalToken; wrong phone returns 404
+    const wrongPhoneStatus = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ paymentCode, noWhatsapp: '089911112222' });
+    expect(wrongPhoneStatus.status).toBe(404);
+
+    const pendingStatus = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ paymentCode, accessToken });
+    expect(pendingStatus.status).toBe(200);
+    expect(pendingStatus.body.data.status).toBe('menunggu');
+    expect(pendingStatus.body.data.approvalToken).toBeUndefined();
+
+    // Bypass attempt on Stage 2 while status is still 'menunggu' MUST be rejected with 403
+    const bypassRes = await request(app)
+      .post('/api/ppdb/registrations')
+      .send(
+        buildValidRegistrationPayload(
+          {
+            akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
+            kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken }
+          },
+          {
+            paymentSubmission: {
+              id: subId,
+              paymentCode,
+              approvalToken: 'a'.repeat(64)
+            }
+          }
+        )
+      );
+    expect(bypassRes.status).toBe(403);
+
+    // Step 2: Admin lists pending payments and ACCs it
+    const listRes = await request(app)
+      .get('/api/admin/ppdb/payments?status=menunggu')
+      .set('Authorization', `Bearer ${token}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data).toHaveLength(1);
+    expect(listRes.body.meta.summary).toEqual({
+      total: 1,
+      menunggu: 1,
+      disetujui: 0,
+      ditolak: 0
+    });
+
+    const accRes = await request(app)
+      .patch(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'disetujui', adminNotes: 'Dana sudah masuk rekening BSI.' });
+    expect(accRes.status).toBe(200);
+    expect(accRes.body.data.status).toBe('disetujui');
+
+    // Step 3: Parent checks status from another device using normalized +62 phone -> gets approvalToken
+    const approvedStatusRes = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ paymentCode, noWhatsapp: '+6281355557777' });
+    expect(approvedStatusRes.status).toBe(200);
+    expect(approvedStatusRes.body.data.status).toBe('disetujui');
+    expect(approvedStatusRes.body.data.approvalToken).toMatch(/^[0-9a-f]{64}$/);
+
+    // Tampered approvalToken is rejected with 403
+    const tamperedRes = await request(app)
+      .post('/api/ppdb/registrations')
+      .send(
+        buildValidRegistrationPayload(
+          {
+            akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
+            kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken }
+          },
+          {
+            paymentSubmission: {
+              id: subId,
+              paymentCode,
+              approvalToken: 'f'.repeat(64)
+            }
+          }
+        )
+      );
+    expect(tamperedRes.status).toBe(403);
+
+    // Valid Stage 2 submission succeeds (201)
+    const stage2Res = await request(app)
+      .post('/api/ppdb/registrations')
+      .send(
+        buildValidRegistrationPayload(
+          {
+            akta: { id: akta.body.data.id, uploadToken: akta.body.data.uploadToken },
+            kk: { id: kk.body.data.id, uploadToken: kk.body.data.uploadToken }
+          },
+          {
+            paymentSubmission: {
+              id: subId,
+              paymentCode,
+              approvalToken: approvedStatusRes.body.data.approvalToken
+            }
+          }
+        )
+      );
+    expect(stage2Res.status).toBe(201);
+    expect(stage2Res.body.data.paymentCode).toBe(paymentCode);
+
+    // Status check after completion marks isRegistrationCompleted=true and omits approvalToken
+    const completedStatus = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ paymentCode, accessToken });
+    expect(completedStatus.status).toBe(200);
+    expect(completedStatus.body.data.isRegistrationCompleted).toBe(true);
+    expect(completedStatus.body.data.regCode).toBe(stage2Res.body.data.regCode);
+    expect(completedStatus.body.data.approvalToken).toBeUndefined();
+
+    // Admin cannot revert or delete a payment already linked to a completed registration (409)
+    const revertRes = await request(app)
+      .patch(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'ditolak' });
+    expect(revertRes.status).toBe(409);
+
+    const deleteLinkedRes = await request(app)
+      .delete(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(deleteLinkedRes.status).toBe(409);
+  });
+
+  it('19. Admin payment rejection blocks Stage 2 (403) and deleting unlinked submission removes its proof document', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+
+    const proofUpload = await uploadDoc('bukti_bayar', createPngBuffer(), 'struk-buram.png', 'image/png');
+    const subRes = await request(app)
+      .post('/api/ppdb/payment-submissions')
+      .send({
+        namaAnak: 'Rafi Pratama',
+        namaOrangTua: 'Ibu Ratna',
+        noWhatsapp: '085712341234',
+        rencanaBayar: 'Transfer Lunas',
+        saluranBayar: 'Transfer Bank BRI',
+        buktiBayar: {
+          id: proofUpload.body.data.id,
+          uploadToken: proofUpload.body.data.uploadToken
+        }
+      });
+    expect(subRes.status).toBe(201);
+    const { id: subId, paymentCode, accessToken } = subRes.body.data;
+
+    // Admin rejects with clear reason
+    const rejectRes = await request(app)
+      .patch(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'ditolak', adminNotes: 'Foto struk terlalu buram, mohon unggah ulang.' });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.data.status).toBe('ditolak');
+
+    // Status check exposes rejection reason without approvalToken
+    const statusRes = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ paymentCode, accessToken });
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.data.status).toBe('ditolak');
+    expect(statusRes.body.data.adminNotes).toBe('Foto struk terlalu buram, mohon unggah ulang.');
+    expect(statusRes.body.data.approvalToken).toBeUndefined();
+
+    // Admin deletes unlinked rejected submission -> removes both submission and proof doc
+    const delRes = await request(app)
+      .delete(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(delRes.status).toBe(200);
+
+    const docCheck = await query('SELECT id FROM ppdb_documents WHERE id = $1', [proofUpload.body.data.id]);
+    expect(docCheck.rows).toHaveLength(0);
+  });
+
+  it('20. Self-service payment status lookup by noWhatsapp + namaAnak works without paymentCode and unlocks Stage 2 after Admin ACC', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+
+    const proofUpload = await uploadDoc('bukti_bayar', createPngBuffer(), 'struk-mandiri.png', 'image/png');
+    const subRes = await request(app)
+      .post('/api/ppdb/payment-submissions')
+      .send({
+        namaAnak: 'Muhammad Rayyan Putra',
+        namaOrangTua: 'Bapak Arif',
+        noWhatsapp: '0812-8888-9999',
+        rencanaBayar: 'Transfer Lunas',
+        saluranBayar: 'Transfer Bank BSI',
+        buktiBayar: {
+          id: proofUpload.body.data.id,
+          uploadToken: proofUpload.body.data.uploadToken
+        }
+      });
+    expect(subRes.status).toBe(201);
+    const { id: subId, paymentCode } = subRes.body.data;
+
+    // Wrong child name rejected with 404 (no leak)
+    const wrongNameRes = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ noWhatsapp: '081288889999', namaAnak: 'Bukan Anak Ini' });
+    expect(wrongNameRes.status).toBe(404);
+
+    // Phone without name and without paymentCode rejected with 400
+    const missingNameRes = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ noWhatsapp: '081288889999' });
+    expect(missingNameRes.status).toBe(400);
+
+    // Self-check while still waiting using +62 format and partial name (>=3 chars) returns code + menunggu, no approvalToken
+    const waitingSelfCheck = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ noWhatsapp: '+62 812 8888 9999', namaAnak: 'Rayyan' });
+    expect(waitingSelfCheck.status).toBe(200);
+    expect(waitingSelfCheck.body.data.paymentCode).toBe(paymentCode);
+    expect(waitingSelfCheck.body.data.status).toBe('menunggu');
+    expect(waitingSelfCheck.body.data.approvalToken).toBeUndefined();
+
+    // Admin ACCs payment
+    const accRes = await request(app)
+      .patch(`/api/admin/ppdb/payments/${subId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'disetujui', adminNotes: 'Terverifikasi.' });
+    expect(accRes.status).toBe(200);
+
+    // Parent self-checks again without paymentCode -> receives approvalToken to unlock Stage 2 immediately
+    const approvedSelfCheck = await request(app)
+      .post('/api/ppdb/payment-submissions/status')
+      .send({ noWhatsapp: '081288889999', namaAnak: 'muhammad rayyan putra' });
+    expect(approvedSelfCheck.status).toBe(200);
+    expect(approvedSelfCheck.body.data.paymentCode).toBe(paymentCode);
+    expect(approvedSelfCheck.body.data.status).toBe('disetujui');
+    expect(approvedSelfCheck.body.data.approvalToken).toMatch(/^[0-9a-f]{64}$/);
   });
 });

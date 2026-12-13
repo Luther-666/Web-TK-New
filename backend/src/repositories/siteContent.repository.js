@@ -106,12 +106,77 @@ async function upsertSetting(key, value, adminId) {
     const previousValue = existingRes.rows[0]?.value || null;
 
     let nextValue = { ...value };
-    const tracksPhoto = key === 'principal_greeting' || key === 'hallway_info';
-    if (tracksPhoto) {
+    const collectSettingMediaIds = (settingKey, obj) => {
+      if (!obj || typeof obj !== 'object') return [];
+      const ids = [];
+      if (settingKey === 'principal_greeting' || settingKey === 'hallway_info') {
+        const id = obj.photoMediaId || extractMediaIdFromUrl(obj.photoUrl);
+        if (id) ids.push(id);
+      } else if (settingKey === 'about_school') {
+        const id1 = obj.primaryPhotoMediaId || extractMediaIdFromUrl(obj.primaryPhotoUrl);
+        const id2 = obj.secondaryPhotoMediaId || extractMediaIdFromUrl(obj.secondaryPhotoUrl);
+        if (id1) ids.push(id1);
+        if (id2) ids.push(id2);
+      } else if (settingKey === 'featured_programs' && Array.isArray(obj.programs)) {
+        for (const prog of obj.programs) {
+          const id = prog?.imageMediaId || extractMediaIdFromUrl(prog?.imageUrl);
+          if (id) ids.push(id);
+        }
+      } else if (settingKey === 'teachers_team' && Array.isArray(obj.teachers)) {
+        for (const t of obj.teachers) {
+          const id = t?.photoMediaId || extractMediaIdFromUrl(t?.photoUrl);
+          if (id) ids.push(id);
+        }
+      }
+      return Array.from(new Set(ids));
+    };
+
+    const tracksPhoto =
+      key === 'principal_greeting' ||
+      key === 'hallway_info' ||
+      key === 'about_school' ||
+      key === 'featured_programs' ||
+      key === 'teachers_team';
+
+    if (key === 'principal_greeting' || key === 'hallway_info') {
       const nextMediaId = await resolveVerifiedMediaId(nextValue.photoUrl, client);
       nextValue = {
         ...nextValue,
         photoMediaId: nextMediaId
+      };
+    } else if (key === 'about_school') {
+      const primaryPhotoMediaId = await resolveVerifiedMediaId(nextValue.primaryPhotoUrl, client);
+      const secondaryPhotoMediaId = await resolveVerifiedMediaId(nextValue.secondaryPhotoUrl, client);
+      nextValue = {
+        ...nextValue,
+        primaryPhotoMediaId,
+        secondaryPhotoMediaId
+      };
+    } else if (key === 'featured_programs' && Array.isArray(nextValue.programs)) {
+      const resolvedPrograms = [];
+      for (const prog of nextValue.programs) {
+        const imageMediaId = await resolveVerifiedMediaId(prog.imageUrl, client);
+        resolvedPrograms.push({
+          ...prog,
+          imageMediaId
+        });
+      }
+      nextValue = {
+        ...nextValue,
+        programs: resolvedPrograms
+      };
+    } else if (key === 'teachers_team' && Array.isArray(nextValue.teachers)) {
+      const resolvedTeachers = [];
+      for (const teacher of nextValue.teachers) {
+        const photoMediaId = await resolveVerifiedMediaId(teacher.photoUrl, client);
+        resolvedTeachers.push({
+          ...teacher,
+          photoMediaId
+        });
+      }
+      nextValue = {
+        ...nextValue,
+        teachers: resolvedTeachers
       };
     }
 
@@ -127,11 +192,12 @@ async function upsertSetting(key, value, adminId) {
     );
 
     if (tracksPhoto && previousValue) {
-      const oldMediaId =
-        previousValue.photoMediaId || extractMediaIdFromUrl(previousValue.photoUrl);
-      const newMediaId = nextValue.photoMediaId || extractMediaIdFromUrl(nextValue.photoUrl);
-      if (oldMediaId && oldMediaId !== newMediaId) {
-        await deleteMediaIfUnreferenced(oldMediaId, client);
+      const oldIds = collectSettingMediaIds(key, previousValue);
+      const newIds = new Set(collectSettingMediaIds(key, nextValue));
+      for (const oldMediaId of oldIds) {
+        if (!newIds.has(oldMediaId)) {
+          await deleteMediaIfUnreferenced(oldMediaId, client);
+        }
       }
     }
 

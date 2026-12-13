@@ -10,6 +10,9 @@ const {
   updateHeroSlideSchema,
   updatePrincipalGreetingSchema,
   updateHallwayInfoSchema,
+  updateAboutSchoolSchema,
+  updateFeaturedProgramsSchema,
+  updateTeachersTeamSchema,
   createFacilitySchema,
   updateFacilitySchema,
   createGalleryItemSchema,
@@ -90,6 +93,33 @@ router.put(
   adminCmsRateLimiter,
   validate({ body: updateHallwayInfoSchema }),
   siteContentController.updateHallwayInfo
+);
+
+router.put(
+  '/admin/site-content/about',
+  authenticate,
+  authorize('admin'),
+  adminCmsRateLimiter,
+  validate({ body: updateAboutSchoolSchema }),
+  siteContentController.updateAboutSchool
+);
+
+router.put(
+  '/admin/site-content/featured-programs',
+  authenticate,
+  authorize('admin'),
+  adminCmsRateLimiter,
+  validate({ body: updateFeaturedProgramsSchema }),
+  siteContentController.updateFeaturedPrograms
+);
+
+router.put(
+  '/admin/site-content/teachers',
+  authenticate,
+  authorize('admin'),
+  adminCmsRateLimiter,
+  validate({ body: updateTeachersTeamSchema }),
+  siteContentController.updateTeachersTeam
 );
 
 router.post(

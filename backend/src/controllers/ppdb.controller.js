@@ -63,6 +63,76 @@ const attachPaymentProof = asyncHandler(async (req, res) => {
   });
 });
 
+const createPaymentSubmission = asyncHandler(async (req, res) => {
+  const created = await ppdbService.createPaymentSubmission(req.body);
+
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: 'Bukti pembayaran berhasil dikirim ke dashboard admin. Silakan tunggu verifikasi (ACC) admin untuk membuka formulir Tahap 2.',
+    data: created
+  });
+});
+
+const checkPaymentSubmissionStatus = asyncHandler(async (req, res) => {
+  const result = await ppdbService.checkPaymentSubmissionStatus(req.body);
+  let msg = 'Bukti pembayaran sedang menunggu verifikasi admin sekolah.';
+  if (result.isRegistrationCompleted) {
+    msg = 'Pembayaran sudah disetujui dan formulir pendaftaran telah selesai dikirim.';
+  } else if (result.status === 'disetujui') {
+    msg = 'Bukti pembayaran telah disetujui (ACC) admin! Formulir pendaftaran Tahap 2 kini terbuka.';
+  } else if (result.status === 'ditolak') {
+    msg = 'Bukti pembayaran ditolak oleh admin. Silakan periksa catatan admin dan unggah ulang bukti transfer yang valid.';
+  }
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: msg,
+    data: result
+  });
+});
+
+const listAdminPaymentSubmissions = asyncHandler(async (req, res) => {
+  const result = await ppdbService.listAdminPaymentSubmissions(req.query);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Daftar verifikasi pembayaran PPDB berhasil dimuat.',
+    data: result.items,
+    meta: result.meta
+  });
+});
+
+const reviewAdminPaymentSubmission = asyncHandler(async (req, res) => {
+  const updated = await ppdbService.reviewAdminPaymentSubmission(
+    req.params.id,
+    req.body,
+    req.admin
+  );
+
+  let msg = 'Status verifikasi pembayaran berhasil diperbarui.';
+  if (updated.status === 'disetujui') {
+    msg = 'Bukti pembayaran disetujui (ACC). Formulir pendaftaran Tahap 2 kini terbuka untuk orang tua.';
+  } else if (updated.status === 'ditolak') {
+    msg = 'Bukti pembayaran ditandai ditolak.';
+  }
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: msg,
+    data: updated
+  });
+});
+
+const deleteAdminPaymentSubmission = asyncHandler(async (req, res) => {
+  const deleted = await ppdbService.deleteAdminPaymentSubmission(req.params.id);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Data verifikasi pembayaran berhasil dihapus.',
+    data: deleted
+  });
+});
+
 const listAdminRegistrations = asyncHandler(async (req, res) => {
   const result = await ppdbService.listAdminRegistrations(req.query);
 
@@ -137,6 +207,11 @@ module.exports = {
   uploadDocument,
   createRegistration,
   attachPaymentProof,
+  createPaymentSubmission,
+  checkPaymentSubmissionStatus,
+  listAdminPaymentSubmissions,
+  reviewAdminPaymentSubmission,
+  deleteAdminPaymentSubmission,
   listAdminRegistrations,
   exportAdminRegistrationsCsv,
   getAdminRegistrationDetail,

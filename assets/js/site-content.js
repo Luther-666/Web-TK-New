@@ -508,37 +508,397 @@
     refreshIcons(grid);
   }
 
+  function renderAboutSection(about) {
+    if (!about) return;
+    var primaryImg = document.getElementById('about-photo-primary');
+    var secondaryImg = document.getElementById('about-photo-secondary');
+    var headingEl = document.getElementById('about-heading');
+    var descEl = document.getElementById('about-description');
+    var highlightsEl = document.getElementById('about-highlights');
+    var ctaEl = document.getElementById('about-cta');
+
+    if (primaryImg) {
+      var url1 = safeImageUrl(about.primaryPhotoUrl);
+      if (url1) primaryImg.src = url1;
+      if (about.primaryPhotoAlt) primaryImg.alt = about.primaryPhotoAlt;
+    }
+    if (secondaryImg) {
+      var url2 = safeImageUrl(about.secondaryPhotoUrl);
+      if (url2) secondaryImg.src = url2;
+      if (about.secondaryPhotoAlt) secondaryImg.alt = about.secondaryPhotoAlt;
+    }
+    if (headingEl && about.heading) headingEl.textContent = about.heading;
+    if (descEl && about.description) descEl.textContent = about.description;
+    if (ctaEl && about.ctaLabel) ctaEl.textContent = about.ctaLabel;
+
+    if (highlightsEl && Array.isArray(about.highlights) && about.highlights.length > 0) {
+      highlightsEl.innerHTML = about.highlights
+        .map(function (item, idx) {
+          var num = idx + 1 < 10 ? '0' + (idx + 1) : String(idx + 1);
+          return (
+            '<div class="py-4 flex items-start gap-4">' +
+            '<span class="font-display font-extrabold text-sm text-sage-700 mt-0.5 shrink-0">' +
+            num +
+            '</span>' +
+            '<div>' +
+            '<h3 class="text-base font-bold">' +
+            escapeHtml(item.title || '') +
+            '</h3>' +
+            '<p class="mt-1 text-sm text-muted">' +
+            escapeHtml(item.description || '') +
+            '</p>' +
+            '</div>' +
+            '</div>'
+          );
+        })
+        .join('');
+    }
+  }
+
+  function renderFeaturedPrograms(featured) {
+    if (!featured) return;
+    var headingEls = document.querySelectorAll('[data-featured-programs-heading]');
+    var subtitleEls = document.querySelectorAll('[data-featured-programs-subtitle]');
+    var grids = document.querySelectorAll('[data-featured-programs-grid]');
+
+    if (!headingEls.length && !subtitleEls.length && !grids.length) return;
+
+    headingEls.forEach(function (el) {
+      if (featured.heading) el.textContent = featured.heading;
+    });
+    subtitleEls.forEach(function (el) {
+      if (featured.subtitle) el.textContent = featured.subtitle;
+    });
+
+    if (!Array.isArray(featured.programs) || featured.programs.length === 0) return;
+
+    var themeMap = {
+      sage: {
+        border: 'border-sage-200/90',
+        mediaBg: 'bg-sage-50',
+        chip: 'chip-sage',
+        iconBg: 'bg-sage-100 text-sage-700',
+        tagline: 'text-sage-700',
+        badgeIcon: 'flask-conical',
+        cardIcon: 'sprout',
+        footerChip: 'chip-sun'
+      },
+      peach: {
+        border: 'border-sun/90',
+        mediaBg: 'bg-peach/40',
+        chip: 'chip-peach',
+        iconBg: 'bg-peach text-accent-700',
+        tagline: 'text-accent-700',
+        badgeIcon: 'book-heart',
+        cardIcon: 'sparkles',
+        footerChip: 'chip-sage'
+      },
+      sun: {
+        border: 'border-sun/90',
+        mediaBg: 'bg-sun-soft/60',
+        chip: 'chip-sun',
+        iconBg: 'bg-sun-soft text-ink',
+        tagline: 'text-sage-800',
+        badgeIcon: 'star',
+        cardIcon: 'sun',
+        footerChip: 'chip-peach'
+      }
+    };
+
+    grids.forEach(function (grid) {
+      var variant = grid.getAttribute('data-featured-programs-grid') || 'home';
+      grid.innerHTML = featured.programs
+        .map(function (prog, idx) {
+          var style = themeMap[prog.theme] || (idx % 2 === 0 ? themeMap.sage : themeMap.peach);
+          var imgUrl = safeImageUrl(prog.imageUrl);
+          var title = escapeHtml(prog.title || 'Program Unggulan');
+          var badge = escapeHtml(prog.badge || title);
+          var tagline = escapeHtml(prog.tagline || '');
+          var alt = escapeHtml(prog.imageAlt || prog.title || 'Foto Program Unggulan');
+          var footerTag = escapeHtml(prog.footerTag || 'Program Unggulan');
+          var points = Array.isArray(prog.points) ? prog.points : [];
+
+          var pointsHtml = points
+            .map(function (pt, pIdx) {
+              var checkColor = pIdx % 2 === 0 ? 'text-sage-600' : 'text-accent-600';
+              return (
+                '<li class="flex items-start gap-2.5">' +
+                '<i data-lucide="check-circle-2" class="w-5 h-5 ' +
+                checkColor +
+                ' shrink-0 mt-0.5" aria-hidden="true"></i>' +
+                '<span>' +
+                escapeHtml(pt) +
+                '</span>' +
+                '</li>'
+              );
+            })
+            .join('');
+
+          var mediaHtml = imgUrl
+            ? '<img src="' +
+              escapeHtml(imgUrl) +
+              '" alt="' +
+              alt +
+              '" width="1200" height="675" loading="lazy" decoding="async" class="w-full h-full object-cover">'
+            : '';
+
+          var footerHtml =
+            variant === 'home'
+              ? '<div class="mt-6 pt-4 border-t border-sage-100 flex items-center justify-between gap-3">' +
+                '<span class="chip ' +
+                style.footerChip +
+                '">' +
+                footerTag +
+                '</span>' +
+                '<a href="akademik.html#program-unggulan" class="inline-flex items-center min-h-[44px] text-sm font-semibold text-sage-700 underline underline-offset-4 decoration-sage-300 hover:text-ink">Detail ' +
+                title +
+                '</a>' +
+                '</div>'
+              : '<div class="mt-5 pt-4 border-t border-sage-100 flex flex-wrap gap-2">' +
+                '<span class="chip ' +
+                style.chip +
+                '">' +
+                footerTag +
+                '</span>' +
+                (tagline ? '<span class="chip ' + style.footerChip + '">' + tagline + '</span>' : '') +
+                '</div>';
+
+          return (
+            '<article class="card card-hover overflow-hidden flex flex-col border-2 ' +
+            style.border +
+            '">' +
+            '<div class="relative aspect-[16/9] overflow-hidden ' +
+            style.mediaBg +
+            '">' +
+            mediaHtml +
+            '<div class="absolute top-4 left-4 flex items-center gap-2">' +
+            '<span class="chip ' +
+            style.chip +
+            ' shadow-soft">' +
+            '<i data-lucide="' +
+            style.badgeIcon +
+            '" class="w-4 h-4" aria-hidden="true"></i>' +
+            '<span>' +
+            badge +
+            '</span>' +
+            '</span>' +
+            '</div>' +
+            '</div>' +
+            '<div class="p-6 sm:p-8 flex-1 flex flex-col justify-between bg-white">' +
+            '<div>' +
+            '<div class="flex items-center gap-3">' +
+            '<span class="w-12 h-12 rounded-md ' +
+            style.iconBg +
+            ' flex items-center justify-center shrink-0">' +
+            '<i data-lucide="' +
+            style.cardIcon +
+            '" class="w-6 h-6" aria-hidden="true"></i>' +
+            '</span>' +
+            '<div>' +
+            '<h3 class="text-xl font-extrabold text-ink">' +
+            title +
+            '</h3>' +
+            (tagline
+              ? '<p class="text-xs font-semibold ' + style.tagline + '">' + tagline + '</p>'
+              : '') +
+            '</div>' +
+            '</div>' +
+            '<ul class="mt-5 space-y-3 text-sm text-muted">' +
+            pointsHtml +
+            '</ul>' +
+            '</div>' +
+            footerHtml +
+            '</div>' +
+            '</article>'
+          );
+        })
+        .join('');
+
+      refreshIcons(grid);
+    });
+  }
+
+  var teacherOutsideBound = false;
+
+  function bindTeacherCardTapToggle(grid) {
+    if (!grid) return;
+    grid.querySelectorAll('.teacher-card').forEach(function (card) {
+      if (card.dataset.tapBound === '1') return;
+      card.dataset.tapBound = '1';
+      card.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var wasOpen = card.classList.contains('is-open');
+        grid.querySelectorAll('.teacher-card.is-open').forEach(function (other) {
+          if (other !== card) other.classList.remove('is-open');
+        });
+        card.classList.toggle('is-open', !wasOpen);
+      });
+    });
+
+    if (!teacherOutsideBound) {
+      teacherOutsideBound = true;
+      document.addEventListener('click', function () {
+        document.querySelectorAll('.teacher-card.is-open').forEach(function (openCard) {
+          openCard.classList.remove('is-open');
+        });
+      });
+    }
+  }
+
+  function renderTeachersSection(team) {
+    var grid = document.getElementById('profil-teachers-grid');
+    if (!grid) return;
+
+    bindTeacherCardTapToggle(grid);
+    if (!team) return;
+
+    var headingEl = document.getElementById('teachers-heading');
+    var subtitleEl = document.getElementById('teachers-subtitle');
+    if (headingEl && team.heading) headingEl.textContent = team.heading;
+    if (subtitleEl && team.subtitle) subtitleEl.textContent = team.subtitle;
+
+    if (!Array.isArray(team.teachers) || team.teachers.length === 0) return;
+
+    grid.innerHTML = team.teachers
+      .map(function (teacher) {
+        var imgUrl = safeImageUrl(teacher.photoUrl);
+        var name = escapeHtml(teacher.name || 'Tenaga Pendidik');
+        var role = escapeHtml(teacher.role || 'Guru Pendamping');
+        var desc = escapeHtml(teacher.description || '');
+        var alt = escapeHtml(teacher.photoAlt || teacher.name || 'Foto Tenaga Pendidik');
+
+        var mediaHtml = imgUrl
+          ? '<img src="' +
+            escapeHtml(imgUrl) +
+            '" alt="' +
+            alt +
+            '" width="600" height="750" loading="lazy" decoding="async" class="teacher-card-photo">'
+          : '<div class="teacher-card-placeholder">' +
+            '<span class="teacher-card-placeholder-icon">' +
+            '<i data-lucide="user-round" class="w-8 h-8" aria-hidden="true"></i>' +
+            '</span>' +
+            '</div>';
+
+        var cardClass = imgUrl ? 'teacher-card' : 'teacher-card teacher-card--no-photo';
+
+        return (
+          '<article class="' +
+          cardClass +
+          '" tabindex="0">' +
+          mediaHtml +
+          '<div class="teacher-card-overlay">' +
+          '<span class="teacher-card-role-pill">' +
+          role +
+          '</span>' +
+          '<h3 class="teacher-card-overlay-name">' +
+          name +
+          '</h3>' +
+          '<span class="teacher-card-overlay-bar" aria-hidden="true"></span>' +
+          '<p class="teacher-card-overlay-desc">' +
+          desc +
+          '</p>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    refreshIcons(grid);
+    bindTeacherCardTapToggle(grid);
+  }
+
+  var CMS_CACHE_KEY = 'aba_site_content_cache_v1';
+
+  function revealPendingCmsSlots(applyFallback) {
+    if (applyFallback) {
+      document.querySelectorAll('img[data-fallback-src]').forEach(function (img) {
+        if (!img.getAttribute('src') || img.getAttribute('src').indexOf('data:image/gif') === 0) {
+          img.src = img.getAttribute('data-fallback-src');
+        }
+      });
+    }
+    document.querySelectorAll('[data-cms-pending]').forEach(function (el) {
+      el.removeAttribute('data-cms-pending');
+    });
+  }
+
+  function applySiteContentData(data) {
+    if (!data) return;
+    renderHeroSection(data.hero, data.heroSlides);
+    renderHomePrincipal(data.principalGreeting);
+    renderProfilePrincipal(data.principalGreeting);
+    renderAboutSection(data.aboutSchool);
+    renderFeaturedPrograms(data.featuredPrograms);
+    renderTeachersSection(data.teachersTeam);
+    renderHallwaySection(data.hallwayInfo);
+    renderFacilities(data.facilities);
+    renderHomeActivities(data.homeActivities);
+    renderAchievementsPage(data.achievements);
+    revealPendingCmsSlots(true);
+  }
+
+  function readCachedSiteContent() {
+    try {
+      var raw = window.localStorage.getItem(CMS_CACHE_KEY);
+      if (!raw) return null;
+      return { raw: raw, data: JSON.parse(raw) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeCachedSiteContent(data) {
+    try {
+      var serialized = JSON.stringify(data);
+      window.localStorage.setItem(CMS_CACHE_KEY, serialized);
+      return serialized;
+    } catch (e) {
+      return '';
+    }
+  }
+
   async function initSiteContent() {
     if (!window.ABA_API || typeof window.ABA_API.getSiteContent !== 'function') {
+      revealPendingCmsSlots(true);
       return;
     }
 
     var hasTarget =
       document.getElementById('hero-bg-stack') ||
       document.getElementById('principal-photo-slot') ||
+      document.getElementById('about-photo-primary') ||
+      document.querySelector('[data-featured-programs-grid]') ||
       document.getElementById('facilities-track') ||
       document.getElementById('home-activities-grid') ||
       document.getElementById('profil-principal-card') ||
+      document.getElementById('profil-teachers-grid') ||
       document.getElementById('profil-facilities-grid') ||
       document.querySelector('[data-hallway-photo-slot]') ||
       document.getElementById('prestasi-grid');
 
     if (!hasTarget) return;
 
+    // 1. Render cached dashboard content synchronously (0ms) on refresh/repeat visit
+    var cached = readCachedSiteContent();
+    if (cached && cached.data) {
+      applySiteContentData(cached.data);
+    }
+
+    // 2. Fetch fresh data from server and update cache + DOM if changed
     try {
       var res = await window.ABA_API.getSiteContent();
       var data = res && res.data;
-      if (!data) return;
-
-      renderHeroSection(data.hero, data.heroSlides);
-      renderHomePrincipal(data.principalGreeting);
-      renderProfilePrincipal(data.principalGreeting);
-      renderHallwaySection(data.hallwayInfo);
-      renderFacilities(data.facilities);
-      renderHomeActivities(data.homeActivities);
-      renderAchievementsPage(data.achievements);
+      if (!data) {
+        revealPendingCmsSlots(true);
+        return;
+      }
+      var freshRaw = writeCachedSiteContent(data);
+      if (!cached || cached.raw !== freshRaw) {
+        applySiteContentData(data);
+      }
     } catch (err) {
-      // Pertahankan konten HTML statis bawaan bila server belum aktif
+      // Pertahankan konten bawaan bila server belum aktif
+      revealPendingCmsSlots(true);
     }
   }
 

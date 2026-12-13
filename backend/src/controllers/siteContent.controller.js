@@ -88,6 +88,30 @@ const updateHallwayInfo = asyncHandler(async (req, res) => {
   });
 });
 
+const updateAboutSchool = asyncHandler(async (req, res) => {
+  const about = await siteContentService.updateAboutSchool(req.body, req.admin);
+  return sendSuccess(res, {
+    message: 'Bagian Tentang Sekolah berhasil diperbarui.',
+    data: about
+  });
+});
+
+const updateFeaturedPrograms = asyncHandler(async (req, res) => {
+  const programs = await siteContentService.updateFeaturedPrograms(req.body, req.admin);
+  return sendSuccess(res, {
+    message: 'Bagian Program Unggulan berhasil diperbarui.',
+    data: programs
+  });
+});
+
+const updateTeachersTeam = asyncHandler(async (req, res) => {
+  const team = await siteContentService.updateTeachersTeam(req.body, req.admin);
+  return sendSuccess(res, {
+    message: 'Data Tim Tenaga Pendidik berhasil diperbarui.',
+    data: team
+  });
+});
+
 const createFacility = asyncHandler(async (req, res) => {
   const facility = await siteContentService.createFacility(req.body);
   return sendSuccess(res, {
@@ -174,6 +198,9 @@ module.exports = {
   deleteHeroSlide,
   updatePrincipalGreeting,
   updateHallwayInfo,
+  updateAboutSchool,
+  updateFeaturedPrograms,
+  updateTeachersTeam,
   createFacility,
   updateFacility,
   deleteFacility,

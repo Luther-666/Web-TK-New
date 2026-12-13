@@ -181,9 +181,13 @@
 
             <div class="mt-7 flex flex-wrap items-center gap-3.5">
               <a href="#formulir-ppdb" class="btn btn-accent">Isi Formulir Pendaftaran</a>
-              <a href="#biaya-pembayaran" class="btn btn-primary">
-                <i data-lucide="landmark" class="w-4 h-4" aria-hidden="true"></i>
-                <span>Lihat Rekening Pembayaran</span>
+              <a href="#formulir-ppdb" id="hero-check-status-btn" data-open-check-status class="btn btn-primary">
+                <i data-lucide="search-check" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Cek Status Pembayaran</span>
+              </a>
+              <a href="#biaya-pembayaran" class="btn btn-secondary">
+                <i data-lucide="landmark" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                <span>Lihat Rekening</span>
               </a>
             </div>
 
@@ -423,7 +427,7 @@
               <li class="flex items-start gap-3 p-3 rounded-sm bg-sun-soft/50 border border-sun">
                 <i data-lucide="check-circle-2" class="w-5 h-5 text-sage-700 shrink-0 mt-0.5" aria-hidden="true"></i>
                 <div>
-                  <p class="text-sm font-semibold text-ink">Foto Bukti Pembayaran Transfer / Kuitansi TU (wajib diunggah di Tahap 1 sebelum membuka formulir)</p>
+                  <p class="text-sm font-semibold text-ink">Foto Bukti Pembayaran Transfer / Kuitansi TU (wajib dikirim di Tahap 1 dan diverifikasi/ACC admin sebelum membuka formulir Tahap 2)</p>
                 </div>
               </li>
             </ul>
@@ -547,7 +551,7 @@
                 <p><strong class="text-ink">Keterangan / Instruksi Pembayaran:</strong></p>
                 <p>1. Cantumkan berita transfer <code class="text-ink font-semibold">PPDB26_[Nama Anak]</code> saat melakukan transfer.</p>
                 <p>2. Simpan foto struk atau tangkapan layar bukti transfer yang jelas terbaca (JPG, PNG, atau WebP maks. 2 MB).</p>
-                <p>3. Unggah bukti pembayaran pada <strong>Tahap 1 Formulir PPDB</strong> di bawah untuk membuka formulir pendaftaran siswa.</p>
+                <p>3. Unggah bukti pembayaran pada <strong>Tahap 1 Formulir PPDB</strong> di bawah ini, lalu tunggu verifikasi (ACC) admin sekolah agar formulir pendaftaran Tahap 2 terbuka.</p>
               </div>
             </div>
           </div>
@@ -601,16 +605,16 @@
           <li class="card p-5 flex flex-col justify-between border-t-4 border-t-sage-600">
             <div>
               <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-sage-600 text-white font-display font-extrabold text-sm">1</span>
-              <h3 class="mt-4 text-base">Pembayaran &amp; Upload Bukti</h3>
-              <p class="mt-1.5 text-sm text-muted">Transfer ke rekening resmi BSI/BRI atau bayar tunai di TU, lalu unggah foto bukti pembayaran pada Tahap 1 untuk membuka formulir.</p>
+              <h3 class="mt-4 text-base">Upload Bukti &amp; Tunggu ACC Admin</h3>
+              <p class="mt-1.5 text-sm text-muted">Transfer ke rekening resmi BSI/BRI atau bayar tunai di TU, lalu kirim bukti pembayaran pada Tahap 1 untuk diverifikasi (ACC) oleh admin.</p>
             </div>
           </li>
 
           <li class="card p-5 flex flex-col justify-between border-t-4 border-t-sun">
             <div>
               <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-sun text-ink font-display font-extrabold text-sm">2</span>
-              <h3 class="mt-4 text-base">Isi Formulir &amp; Unggah Berkas</h3>
-              <p class="mt-1.5 text-sm text-muted">Setelah bukti pembayaran terunggah, lengkapi Kartu Pendaftaran, Identitas Anak, Identitas Orang Tua, serta unggah Akta &amp; KK.</p>
+              <h3 class="mt-4 text-base">Isi Formulir Tahap 2 &amp; Berkas</h3>
+              <p class="mt-1.5 text-sm text-muted">Setelah admin menyetujui (ACC) bukti pembayaran, Tahap 2 terbuka otomatis untuk mengisi data anak, orang tua, serta unggah Akta &amp; KK.</p>
             </div>
           </li>
 
@@ -661,7 +665,7 @@
         <div class="section-head">
           <p class="eyebrow">05. Formulir Pendaftaran Resmi (TA 2026/2027)</p>
           <h2 class="mt-2">Formulir Pendaftaran Peserta Didik Baru</h2>
-          <p>Pendaftaran dilakukan dalam 2 tahap: unggah <strong>Bukti Pembayaran Transfer</strong> terlebih dahulu pada Tahap 1 untuk membuka lembar pengisian formulir pendaftaran siswa pada Tahap 2.</p>
+          <p>Pendaftaran dilakukan dalam 2 tahap: kirim <strong>Bukti Pembayaran Transfer</strong> pada Tahap 1 ke dashboard admin. Setelah <strong>disetujui (ACC) oleh admin</strong>, formulir pendaftaran Tahap 2 akan terbuka otomatis.</p>
         </div>
 
         <!-- Indikator 2 Tahap -->
@@ -669,8 +673,8 @@
           <li id="ppdb-step-pill-1" class="flex items-center gap-3 p-4 rounded-md border-2 border-sage-600 bg-sage-50">
             <span class="w-9 h-9 rounded-full bg-sage-600 text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0">1</span>
             <div class="min-w-0">
-              <p class="text-sm font-bold text-ink leading-tight">Tahap 1: Bukti Pembayaran</p>
-              <p id="ppdb-step1-status" class="text-xs text-sage-700 font-medium mt-0.5">Wajib diunggah sebelum lanjut</p>
+              <p class="text-sm font-bold text-ink leading-tight">Tahap 1: Bukti Pembayaran &amp; ACC Admin</p>
+              <p id="ppdb-step1-status" class="text-xs text-sage-700 font-medium mt-0.5">Kirim bukti bayar ke admin untuk diverifikasi</p>
             </div>
           </li>
           <li id="ppdb-step-pill-2" class="flex items-center gap-3 p-4 rounded-md border border-sage-200 bg-cream/70 opacity-75">
@@ -679,162 +683,312 @@
             </span>
             <div class="min-w-0">
               <p class="text-sm font-bold text-ink leading-tight">Tahap 2: Formulir Pendaftaran</p>
-              <p id="ppdb-step2-status" class="text-xs text-muted mt-0.5">Terkunci sebelum upload bukti bayar</p>
+              <p id="ppdb-step2-status" class="text-xs text-muted mt-0.5">Terkunci sampai admin ACC bukti bayar</p>
             </div>
           </li>
         </ol>
 
         <form id="ppdb-form" class="mt-6 card p-5 sm:p-9 space-y-8" novalidate>
           <!-- =============================================================== -->
-          <!-- TAHAP 1: GERBANG WAJIB UPLOAD BUKTI PEMBAYARAN TRANSFER         -->
+          <!-- TAHAP 1: GERBANG VERIFIKASI PEMBAYARAN OLEH ADMIN               -->
           <!-- =============================================================== -->
           <div id="ppdb-stage-1" class="space-y-6">
             <div class="tricolor-accent-bar"></div>
 
-            <div class="p-4 sm:p-5 rounded-md bg-sun-soft/55 border border-sun flex items-start gap-3.5">
-              <span class="w-10 h-10 rounded-sm bg-white border border-sun text-accent-700 flex items-center justify-center shrink-0">
-                <i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i>
-              </span>
-              <div class="text-sm text-ink space-y-1">
-                <p class="font-bold">Tahap 1 (Wajib): Unggah Bukti Pembayaran Sebelum Mengisi Formulir</p>
-                <p class="text-xs sm:text-sm text-muted">
-                  Formulir pendaftaran hanya dapat dibuka setelah Bapak/Ibu mengunggah foto <strong>Bukti Pembayaran Transfer</strong> (BSI <code>7297224586</code> / BRI <code>006701006532536</code> a.n. Putri Mardika Margayanti) atau foto kuitansi pembayaran tunai dari loket TU sekolah.
+            <!-- Pemilih Mode Tahap 1: Kirim Bukti Baru vs Cek Status / Lanjut Tahap 2 -->
+            <div class="flex flex-wrap gap-2.5 pb-4 border-b border-sage-100" role="tablist" aria-label="Pilihan langkah Tahap 1 PPDB">
+              <button type="button" id="ppdb-mode-new-btn" role="tab" aria-selected="true" class="btn btn-primary btn-sm">
+                <i data-lucide="upload" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Kirim Bukti Pembayaran Baru</span>
+              </button>
+              <button type="button" id="ppdb-mode-check-btn" role="tab" aria-selected="false" class="btn btn-secondary btn-sm">
+                <i data-lucide="search-check" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                <span>Sudah Kirim Bukti? Cek Status / Lanjut Tahap 2</span>
+              </button>
+            </div>
+
+            <!-- SUBPANEL A: KIRIM BUKTI PEMBAYARAN BARU -->
+            <div id="ppdb-stage1-new-wrap" class="space-y-6">
+              <div class="p-4 sm:p-5 rounded-md bg-sun-soft/55 border border-sun flex items-start gap-3.5">
+                <span class="w-10 h-10 rounded-sm bg-white border border-sun text-accent-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i>
+                </span>
+                <div class="text-sm text-ink space-y-1">
+                  <p class="font-bold">Tahap 1 (Wajib): Kirim Bukti Pembayaran untuk Diverifikasi Admin</p>
+                  <p class="text-xs sm:text-sm text-muted">
+                    Isi data singkat di bawah dan unggah foto <strong>Bukti Pembayaran Transfer</strong> (BSI <code>7297224586</code> / BRI <code>006701006532536</code> a.n. Putri Mardika Margayanti) atau foto kuitansi loket TU. Bukti akan masuk ke dashboard admin, dan <strong>Tahap 2 terbuka otomatis setelah admin ACC</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <fieldset class="space-y-4">
+                <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
+                  1. Identitas Singkat Pendaftar
+                </legend>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label for="pay-nama-anak" class="form-label">Nama Lengkap Anak <span class="text-red-700" aria-hidden="true">*</span></label>
+                    <input id="pay-nama-anak" name="pay_nama_anak" type="text" class="form-input" placeholder="Nama lengkap calon siswa" autocomplete="name" aria-describedby="err-pay-nama-anak">
+                    <p id="err-pay-nama-anak" class="form-error" hidden></p>
+                  </div>
+                  <div>
+                    <label for="pay-nama-ortu" class="form-label">Nama Orang Tua / Wali <span class="text-red-700" aria-hidden="true">*</span></label>
+                    <input id="pay-nama-ortu" name="pay_nama_ortu" type="text" class="form-input" placeholder="Nama lengkap Ayah / Ibu / Wali" aria-describedby="err-pay-nama-ortu">
+                    <p id="err-pay-nama-ortu" class="form-error" hidden></p>
+                  </div>
+                </div>
+                <div>
+                  <label for="pay-no-whatsapp" class="form-label">Nomor WhatsApp Aktif <span class="text-red-700" aria-hidden="true">*</span></label>
+                  <input id="pay-no-whatsapp" name="pay_no_whatsapp" type="tel" class="form-input max-w-md" placeholder="Contoh: 081234567890" autocomplete="tel" aria-describedby="help-pay-wa err-pay-no-whatsapp">
+                  <p id="help-pay-wa" class="form-help">Nomor ini digunakan admin untuk mengirim info ACC serta untuk mengecek status &amp; membuka Tahap 2.</p>
+                  <p id="err-pay-no-whatsapp" class="form-error" hidden></p>
+                </div>
+              </fieldset>
+
+              <fieldset class="space-y-5">
+                <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
+                  2. Skema &amp; Saluran Pembayaran
+                </legend>
+
+                <div>
+                  <span class="form-label">Skema Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
+                  <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="rencana_bayar" value="Transfer Lunas" class="mt-1 accent-sage-600 w-4 h-4 shrink-0" checked>
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Lunas di Awal</span>
+                        <span class="block text-xs text-muted mt-0.5">Pelunasan administrasi awal saat pendaftaran</span>
+                      </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="rencana_bayar" value="Transfer Bertahap / Cicilan" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Bertahap / Cicilan</span>
+                        <span class="block text-xs text-muted mt-0.5">Konfirmasi jadwal pelunasan dengan bendahara</span>
+                      </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="rencana_bayar" value="Bayar Langsung di TU Sekolah" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Tunai di TU Sekolah</span>
+                        <span class="block text-xs text-muted mt-0.5">Unggah foto kuitansi resmi dari loket TU</span>
+                      </div>
+                    </label>
+                  </div>
+                  <p id="err-rencana-bayar" class="form-error" hidden></p>
+                </div>
+
+                <div>
+                  <span class="form-label">Pilih Saluran Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
+                  <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="saluran_bayar" value="Transfer Bank BSI" class="accent-sage-600 w-4 h-4 shrink-0" checked>
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Transfer Bank BSI</span>
+                        <span class="block text-xs text-muted">7297224586 a.n. Putri Mardika Margayanti</span>
+                      </div>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="saluran_bayar" value="Transfer Bank BRI" class="accent-sage-600 w-4 h-4 shrink-0">
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Transfer Bank BRI</span>
+                        <span class="block text-xs text-muted">006701006532536 a.n. Putri Mardika Margayanti</span>
+                      </div>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
+                      <input type="radio" name="saluran_bayar" value="Tunai di Loket TU Sekolah" class="accent-sage-600 w-4 h-4 shrink-0">
+                      <div>
+                        <span class="block text-sm font-bold text-ink">Cash Admin BA 'Aisyiyah Pacitan</span>
+                        <span class="block text-xs text-muted">Unggah foto kuitansi resmi loket TU</span>
+                      </div>
+                    </label>
+                  </div>
+                  <p id="err-saluran-bayar" class="form-error" hidden></p>
+
+                  <div id="payment-channel-detail" class="mt-3 p-3.5 rounded-sm bg-sage-50 border border-sage-200 text-xs sm:text-sm text-sage-800">
+                    <strong>Instruksi:</strong> Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk diverifikasi admin.
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset class="space-y-3">
+                <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
+                  3. Unggah Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span>
+                </legend>
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs text-muted">Unggah foto struk transfer atau kuitansi resmi loket TU yang jelas terbaca.</span>
+                  <span class="chip chip-sun text-xs">Wajib &middot; JPG / PNG / WebP &middot; Maks. 2 MB</span>
+                </div>
+
+                <div id="dropzone-bukti-bayar" class="file-dropzone" data-dropzone>
+                  <label for="doc-bukti-bayar" class="form-label mb-0 flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="image-plus" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                    <span>Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span></span>
+                  </label>
+                  <input
+                    id="doc-bukti-bayar"
+                    name="bukti_bayar"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    required
+                    aria-describedby="err-doc-bukti-bayar"
+                    class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent-600 file:text-white hover:file:bg-accent-700 cursor-pointer"
+                  >
+                  <p class="text-xs text-muted">Pratinjau gambar akan tampil otomatis setelah file dipilih.</p>
+                  <div id="preview-bukti-bayar" hidden></div>
+                </div>
+                <p id="err-doc-bukti-bayar" class="form-error" hidden></p>
+              </fieldset>
+
+              <div class="pt-4 border-t border-sage-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p id="ppdb-gate-hint" class="text-xs sm:text-sm text-muted flex items-center gap-2">
+                  <i data-lucide="lock" class="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true"></i>
+                  <span>Lengkapi identitas singkat dan unggah foto bukti pembayaran untuk dikirim ke admin.</span>
                 </p>
+                <button type="button" id="ppdb-unlock-btn" class="btn btn-accent shrink-0" disabled aria-disabled="true">
+                  <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
+                  <span>Kirim Bukti ke Admin untuk Verifikasi</span>
+                </button>
               </div>
             </div>
 
-            <fieldset class="space-y-5">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                1. Skema &amp; Saluran Pembayaran
-              </legend>
-
-              <div>
-                <span class="form-label">Skema Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
-                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Transfer Lunas" class="mt-1 accent-sage-600 w-4 h-4 shrink-0" checked>
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Lunas di Awal</span>
-                      <span class="block text-xs text-muted mt-0.5">Pelunasan administrasi awal saat pendaftaran</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Transfer Bertahap / Cicilan" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Bertahap / Cicilan</span>
-                      <span class="block text-xs text-muted mt-0.5">Konfirmasi jadwal pelunasan dengan bendahara</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-start gap-3 p-4 rounded-md border border-sage-200 bg-cream/50 cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="rencana_bayar" value="Bayar Langsung di TU Sekolah" class="mt-1 accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Tunai di TU Sekolah</span>
-                      <span class="block text-xs text-muted mt-0.5">Unggah foto kuitansi resmi dari loket TU</span>
-                    </div>
-                  </label>
-                </div>
-                <p id="err-rencana-bayar" class="form-error" hidden></p>
-              </div>
-
-              <div>
-                <span class="form-label">Pilih Saluran Pembayaran <span class="text-red-700" aria-hidden="true">*</span></span>
-                <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Transfer Bank BSI" class="accent-sage-600 w-4 h-4 shrink-0" checked>
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Transfer Bank BSI</span>
-                      <span class="block text-xs text-muted">7297224586 a.n. Putri Mardika Margayanti</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Transfer Bank BRI" class="accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Transfer Bank BRI</span>
-                      <span class="block text-xs text-muted">006701006532536 a.n. Putri Mardika Margayanti</span>
-                    </div>
-                  </label>
-
-                  <label class="flex items-center gap-3 p-3.5 rounded-sm border border-sage-200 bg-white cursor-pointer hover:bg-sage-50">
-                    <input type="radio" name="saluran_bayar" value="Tunai di Loket TU Sekolah" class="accent-sage-600 w-4 h-4 shrink-0">
-                    <div>
-                      <span class="block text-sm font-bold text-ink">Cash Admin BA 'Aisyiyah Pacitan</span>
-                      <span class="block text-xs text-muted">Unggah foto kuitansi resmi loket TU</span>
-                    </div>
-                  </label>
-                </div>
-                <p id="err-saluran-bayar" class="form-error" hidden></p>
-
-                <div id="payment-channel-detail" class="mt-3 p-3.5 rounded-sm bg-sage-50 border border-sage-200 text-xs sm:text-sm text-sage-800">
-                  <strong>Instruksi:</strong> Transfer ke Bank Syariah Indonesia (BSI) No. Rek. <code>7297224586</code> a.n. <strong>Putri Mardika Margayanti</strong> (Bendahara PPDB BA 'Aisyiyah Pacitan), cantumkan berita <code>PPDB26_Nama Anak</code>, lalu unggah foto bukti pembayaran di bawah ini untuk membuka formulir pendaftaran.
+            <!-- SUBPANEL B: STATUS VERIFIKASI (MENUNGGU ACC / DITOLAK / SELESAI) -->
+            <div id="ppdb-stage1-status-wrap" class="space-y-5" hidden>
+              <div id="ppdb-status-banner" class="p-5 rounded-md bg-sun-soft/60 border border-sun flex items-start gap-3.5">
+                <span id="ppdb-status-icon-wrap" class="w-11 h-11 rounded-full bg-white border border-sun text-accent-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="clock" class="w-5 h-5" aria-hidden="true"></i>
+                </span>
+                <div class="space-y-1 min-w-0">
+                  <p id="ppdb-status-title" class="text-base font-bold text-ink">Menunggu Verifikasi (ACC) Admin Sekolah</p>
+                  <p id="ppdb-status-desc" class="text-xs sm:text-sm text-muted">
+                    Bukti pembayaran Anda sudah masuk ke dashboard admin Tata Usaha. Formulir pendaftaran Tahap 2 masih terkunci dan akan otomatis terbuka segera setelah admin menyetujui (ACC) bukti pembayaran Anda.
+                  </p>
                 </div>
               </div>
-            </fieldset>
 
-            <fieldset class="space-y-3">
-              <legend class="font-display font-bold text-base text-ink pb-2 border-b border-sage-100 w-full">
-                2. Unggah Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span>
-              </legend>
-
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs text-muted">Unggah foto struk transfer atau kuitansi resmi loket TU yang jelas terbaca.</span>
-                <span class="chip chip-sun text-xs">Wajib &middot; JPG / PNG / WebP &middot; Maks. 2 MB</span>
+              <div class="p-4 sm:p-5 rounded-md bg-cream border border-sage-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-medium text-muted">Kode Verifikasi Pembayaran Anda (Simpan kode ini)</p>
+                  <code id="ppdb-status-code" class="font-display font-extrabold text-xl text-sage-700 tracking-wide">PAY-2026-0000</code>
+                </div>
+                <button type="button" id="ppdb-copy-pay-code-btn" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                  <span>Salin Kode</span>
+                </button>
               </div>
 
-              <div id="dropzone-bukti-bayar" class="file-dropzone" data-dropzone>
-                <label for="doc-bukti-bayar" class="form-label mb-0 flex items-center gap-2 cursor-pointer">
-                  <i data-lucide="image-plus" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
-                  <span>Bukti Pembayaran Transfer <span class="text-red-700" aria-hidden="true">*</span></span>
-                </label>
-                <input
-                  id="doc-bukti-bayar"
-                  name="bukti_bayar"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                  required
-                  aria-describedby="err-doc-bukti-bayar"
-                  class="block w-full text-xs text-muted file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent-600 file:text-white hover:file:bg-accent-700 cursor-pointer"
-                >
-                <p class="text-xs text-muted">Pratinjau gambar akan tampil otomatis setelah file dipilih.</p>
-                <div id="preview-bukti-bayar" hidden></div>
-              </div>
-              <p id="err-doc-bukti-bayar" class="form-error" hidden></p>
-            </fieldset>
+              <dl id="ppdb-status-summary" class="divide-y divide-sage-100 rounded-md border border-sage-100 bg-white px-4 sm:px-5 text-sm"></dl>
 
-            <div class="pt-4 border-t border-sage-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p id="ppdb-gate-hint" class="text-xs sm:text-sm text-muted flex items-center gap-2">
-                <i data-lucide="lock" class="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true"></i>
-                <span>Unggah foto bukti pembayaran terlebih dahulu untuk membuka formulir pendaftaran.</span>
+              <div id="ppdb-status-admin-notes-box" class="p-4 rounded-md bg-red-50 border border-red-200 text-sm text-red-900" hidden>
+                <p class="font-bold text-xs uppercase tracking-wide text-red-700">Catatan dari Admin Sekolah</p>
+                <p id="ppdb-status-admin-notes" class="mt-1"></p>
+              </div>
+
+              <p id="ppdb-auto-poll-hint" class="text-xs text-sage-700 font-medium flex items-center gap-2" hidden>
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+                <span id="ppdb-auto-poll-text">Mengecek status ACC admin secara otomatis setiap 20 detik. Tahap 2 akan langsung terbuka begitu disetujui.</span>
               </p>
-              <button type="button" id="ppdb-unlock-btn" class="btn btn-accent shrink-0" disabled aria-disabled="true">
-                <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
-                <span>Verifikasi &amp; Lanjut ke Formulir</span>
-              </button>
+
+              <div class="pt-2 flex flex-wrap items-center gap-2.5">
+                <button type="button" id="ppdb-recheck-status-btn" class="btn btn-primary btn-sm">
+                  <i data-lucide="refresh-cw" class="w-4 h-4" aria-hidden="true"></i>
+                  <span>Cek Status ACC Sekarang</span>
+                </button>
+                <a id="ppdb-status-wa-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                  <i data-lucide="message-circle" class="w-4 h-4 text-sage-700" aria-hidden="true"></i>
+                  <span>Konfirmasi ke WhatsApp Admin</span>
+                </a>
+                <button type="button" id="ppdb-reupload-btn" class="btn btn-accent btn-sm" hidden>
+                  <i data-lucide="upload" class="w-4 h-4" aria-hidden="true"></i>
+                  <span>Unggah Ulang Bukti Pembayaran</span>
+                </button>
+                <button type="button" id="ppdb-start-new-payment-btn" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-sage-200 text-xs font-semibold text-muted hover:text-ink hover:bg-sage-50 ml-auto">
+                  <span>Daftar Anak Lain / Kirim Baru</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- SUBPANEL C: CEK STATUS MANDIRI & BUKA TAHAP 2 -->
+            <div id="ppdb-stage1-check-wrap" class="space-y-5" hidden>
+              <div class="p-4 sm:p-5 rounded-md bg-sage-50 border border-sage-200 flex items-start gap-3">
+                <span class="w-10 h-10 rounded-sm bg-white border border-sage-200 text-sage-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="search-check" class="w-5 h-5" aria-hidden="true"></i>
+                </span>
+                <div class="text-sm text-ink space-y-1">
+                  <p class="font-bold">Cek Status Verifikasi Sendiri &amp; Buka Tahap 2</p>
+                  <p class="text-xs sm:text-sm text-muted">
+                    Tidak perlu chat admin. Cek langsung pakai <strong>Nomor WhatsApp &amp; Nama Anak</strong> (jika lupa kode) atau pakai <strong>Kode Pembayaran</strong>. Begitu admin ACC, formulir Tahap 2 langsung terbuka di sini.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Metode Cek Mandiri -->
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Pilih cara cek status pembayaran">
+                <button type="button" id="check-mode-phone-btn" data-check-mode="phone" aria-pressed="true" class="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-sage-600 text-white text-xs font-semibold transition-colors">
+                  <i data-lucide="smartphone" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Pakai No. WA &amp; Nama Anak</span>
+                </button>
+                <button type="button" id="check-mode-code-btn" data-check-mode="code" aria-pressed="false" class="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-white border border-sage-200 text-ink text-xs font-semibold hover:bg-sage-50 transition-colors">
+                  <i data-lucide="key-round" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                  <span>Pakai Kode Pembayaran (PAY-...)</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div id="check-pay-nama-wrap">
+                  <label for="check-pay-nama-anak" class="form-label">Nama Lengkap / Panggilan Anak <span class="text-red-700" aria-hidden="true">*</span></label>
+                  <input id="check-pay-nama-anak" type="text" class="form-input" placeholder="Sesuai yang diisi di Tahap 1" aria-describedby="err-check-pay-nama-anak">
+                  <p id="err-check-pay-nama-anak" class="form-error" hidden></p>
+                </div>
+                <div id="check-pay-code-wrap" hidden>
+                  <label for="check-pay-code" class="form-label">Kode Pembayaran <span class="text-red-700" aria-hidden="true">*</span></label>
+                  <input id="check-pay-code" type="text" class="form-input uppercase" placeholder="Contoh: PAY-2026-0001" aria-describedby="err-check-pay-code">
+                  <p id="err-check-pay-code" class="form-error" hidden></p>
+                </div>
+                <div>
+                  <label for="check-pay-wa" class="form-label">Nomor WhatsApp Terdaftar <span class="text-red-700" aria-hidden="true">*</span></label>
+                  <input id="check-pay-wa" type="tel" class="form-input" placeholder="08xxxxxxxxxx" aria-describedby="err-check-pay-wa">
+                  <p id="err-check-pay-wa" class="form-error" hidden></p>
+                </div>
+              </div>
+
+              <p id="err-check-pay-general" class="form-error" hidden></p>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sage-100">
+                <p class="text-xs text-muted">Belum pernah mengirim bukti pembayaran? Klik tab <strong>Kirim Bukti Pembayaran Baru</strong> di atas.</p>
+                <button type="button" id="ppdb-check-status-btn" class="btn btn-accent shrink-0">
+                  <i data-lucide="unlock" class="w-4 h-4" aria-hidden="true"></i>
+                  <span>Cek Status &amp; Buka Tahap 2</span>
+                </button>
+              </div>
             </div>
           </div>
 
           <!-- =============================================================== -->
-          <!-- TAHAP 2: FORMULIR PENDAFTARAN (TERBUKA SETELAH BUKTI TERUNGGAH) -->
+          <!-- TAHAP 2: FORMULIR PENDAFTARAN (TERBUKA SETELAH ACC ADMIN)       -->
           <!-- =============================================================== -->
           <div id="ppdb-stage-2" class="space-y-8" hidden>
-            <!-- Status Bukti Pembayaran Terverifikasi -->
+            <!-- Status Bukti Pembayaran Disetujui Admin -->
             <div id="ppdb-proof-verified-bar" class="p-4 rounded-md bg-sage-50 border border-sage-300 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-start gap-3 min-w-0">
                 <span class="w-9 h-9 rounded-full bg-sage-600 text-white flex items-center justify-center shrink-0">
-                  <i data-lucide="check-circle-2" class="w-5 h-5" aria-hidden="true"></i>
+                  <i data-lucide="badge-check" class="w-5 h-5" aria-hidden="true"></i>
                 </span>
                 <div class="min-w-0">
-                  <p class="text-sm font-bold text-sage-800">Bukti Pembayaran Transfer Terunggah</p>
-                  <p class="text-xs text-sage-800 truncate">
-                    File: <strong id="ppdb-verified-file-name">-</strong> &middot; Saluran: <span id="ppdb-verified-channel">Transfer Bank BSI</span>
+                  <p class="text-sm font-bold text-sage-800">Bukti Pembayaran Disetujui (ACC) Admin</p>
+                  <p class="text-xs text-sage-800 break-words">
+                    Kode: <strong id="ppdb-verified-pay-code">-</strong> &middot; Bukti: <strong id="ppdb-verified-file-name">-</strong> &middot; Saluran: <span id="ppdb-verified-channel">Transfer Bank BSI</span>
                   </p>
                 </div>
               </div>
               <button type="button" id="ppdb-back-stage1-btn" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-white border border-sage-200 text-xs font-semibold text-ink hover:bg-sage-50 shrink-0">
-                <i data-lucide="edit-3" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
-                <span>Ubah Bukti Pembayaran</span>
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5 text-sage-700" aria-hidden="true"></i>
+                <span>Cek Kode Lain</span>
               </button>
             </div>
 
@@ -1440,7 +1594,7 @@
               </button>
             </h3>
             <div id="faq-panel-4" class="px-6 pb-5 text-sm text-muted border-t border-sage-100 pt-3.5" hidden>
-              Setelah transfer ke rekening resmi BSI (7297224586) atau BRI (006701006532536) a.n. Putri Mardika Margayanti, unggah foto bukti transfer pada Tahap 1 di bagian Formulir Pendaftaran. Setelah bukti pembayaran terunggah dan terverifikasi, lembar formulir pendaftaran Tahap 2 akan terbuka otomatis.
+              Setelah transfer ke rekening resmi BSI (7297224586) atau BRI (006701006532536) a.n. Putri Mardika Margayanti, kirim foto bukti transfer pada Tahap 1 di bagian Formulir Pendaftaran. Bukti akan masuk ke dashboard admin Tata Usaha, dan setelah disetujui (ACC) oleh admin, formulir pendaftaran Tahap 2 akan terbuka otomatis.
             </div>
           </div>
 

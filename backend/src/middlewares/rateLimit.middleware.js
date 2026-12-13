@@ -165,10 +165,19 @@ const adminCmsRateLimiter = createLimiter({
   message: 'Terlalu banyak permintaan perubahan konten admin. Silakan tunggu beberapa menit.'
 });
 
+const paymentStatusRateLimiter = createLimiter({
+  prefix: 'payment-status',
+  windowMs: 15 * 60 * 1000,
+  maxProd: 120,
+  maxTestEnforced: 3,
+  message: 'Terlalu banyak permintaan cek status pembayaran. Silakan tunggu beberapa menit.'
+});
+
 module.exports = {
   PostgresRateLimitStore,
   loginRateLimiter,
   publicWriteRateLimiter,
   uploadRateLimiter,
-  adminCmsRateLimiter
+  adminCmsRateLimiter,
+  paymentStatusRateLimiter
 };

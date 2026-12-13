@@ -260,6 +260,20 @@
     });
   }
 
+  function submitPpdbPaymentSubmission(payload) {
+    return request('/ppdb/payment-submissions', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  function checkPpdbPaymentStatus(payload) {
+    return request('/ppdb/payment-submissions/status', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
   function getNews(params) {
     return request('/news' + buildQueryString(params));
   }
@@ -348,6 +362,25 @@
     );
   }
 
+  function getAdminPpdbPayments(params) {
+    return request('/admin/ppdb/payments' + buildQueryString(params), { auth: true });
+  }
+
+  function reviewAdminPpdbPayment(id, body) {
+    return request('/admin/ppdb/payments/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: body,
+      auth: true,
+    });
+  }
+
+  function deleteAdminPpdbPayment(id) {
+    return request('/admin/ppdb/payments/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      auth: true,
+    });
+  }
+
   function getAdminNewsList(params) {
     return request('/admin/news' + buildQueryString(params), { auth: true });
   }
@@ -382,6 +415,14 @@
   function updateAdminContact(id, body) {
     return request('/admin/contacts/' + encodeURIComponent(id), {
       method: 'PATCH',
+      body: body,
+      auth: true,
+    });
+  }
+
+  function replyAdminContactEmail(id, body) {
+    return request('/admin/contacts/' + encodeURIComponent(id) + '/reply', {
+      method: 'POST',
       body: body,
       auth: true,
     });
@@ -456,6 +497,30 @@
 
   function updateAdminHallwayInfo(body) {
     return request('/admin/site-content/hallway', {
+      method: 'PUT',
+      body: body,
+      auth: true,
+    });
+  }
+
+  function updateAdminAboutSchool(body) {
+    return request('/admin/site-content/about', {
+      method: 'PUT',
+      body: body,
+      auth: true,
+    });
+  }
+
+  function updateAdminFeaturedPrograms(body) {
+    return request('/admin/site-content/featured-programs', {
+      method: 'PUT',
+      body: body,
+      auth: true,
+    });
+  }
+
+  function updateAdminTeachersTeam(body) {
+    return request('/admin/site-content/teachers', {
       method: 'PUT',
       body: body,
       auth: true,
@@ -540,6 +605,8 @@
     uploadPpdbDocument: uploadPpdbDocument,
     submitPpdbRegistration: submitPpdbRegistration,
     attachPpdbPaymentProof: attachPpdbPaymentProof,
+    submitPpdbPaymentSubmission: submitPpdbPaymentSubmission,
+    checkPpdbPaymentStatus: checkPpdbPaymentStatus,
     getNews: getNews,
     getNewsBySlug: getNewsBySlug,
     submitContact: submitContact,
@@ -554,12 +621,16 @@
     deleteAdminPpdb: deleteAdminPpdb,
     downloadAdminPpdbCsv: downloadAdminPpdbCsv,
     fetchAdminDocumentBlob: fetchAdminDocumentBlob,
+    getAdminPpdbPayments: getAdminPpdbPayments,
+    reviewAdminPpdbPayment: reviewAdminPpdbPayment,
+    deleteAdminPpdbPayment: deleteAdminPpdbPayment,
     getAdminNewsList: getAdminNewsList,
     createAdminNews: createAdminNews,
     updateAdminNews: updateAdminNews,
     deleteAdminNews: deleteAdminNews,
     getAdminContacts: getAdminContacts,
     updateAdminContact: updateAdminContact,
+    replyAdminContactEmail: replyAdminContactEmail,
     deleteAdminContact: deleteAdminContact,
     uploadAdminMedia: uploadAdminMedia,
     deleteAdminMedia: deleteAdminMedia,
@@ -570,6 +641,9 @@
     deleteAdminHeroSlide: deleteAdminHeroSlide,
     updateAdminPrincipalGreeting: updateAdminPrincipalGreeting,
     updateAdminHallwayInfo: updateAdminHallwayInfo,
+    updateAdminAboutSchool: updateAdminAboutSchool,
+    updateAdminFeaturedPrograms: updateAdminFeaturedPrograms,
+    updateAdminTeachersTeam: updateAdminTeachersTeam,
     createAdminFacility: createAdminFacility,
     updateAdminFacility: updateAdminFacility,
     deleteAdminFacility: deleteAdminFacility,

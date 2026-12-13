@@ -97,6 +97,61 @@ async function attachPaymentProof(payload) {
   return ppdbRepository.attachPaymentProofToRegistration(payload);
 }
 
+async function createPaymentSubmission(payload) {
+  const accessToken = crypto.randomBytes(32).toString('hex');
+  const accessTokenHash = ppdbRepository.sha256Hex(accessToken);
+
+  const saved = await ppdbRepository.createPaymentSubmission({
+    ...payload,
+    accessTokenHash
+  });
+
+  return {
+    ...saved,
+    accessToken
+  };
+}
+
+async function checkPaymentSubmissionStatus(payload) {
+  return ppdbRepository.findPaymentSubmissionStatus(payload);
+}
+
+async function listAdminPaymentSubmissions(filters) {
+  const { items, total, summary } = await ppdbRepository.findAdminPaymentSubmissions(filters);
+  const totalPages = total === 0 ? 0 : Math.ceil(total / filters.limit);
+
+  return {
+    items,
+    meta: {
+      page: filters.page,
+      limit: filters.limit,
+      total,
+      totalPages,
+      summary
+    }
+  };
+}
+
+async function reviewAdminPaymentSubmission(id, { status, adminNotes }, admin) {
+  const updated = await ppdbRepository.reviewPaymentSubmissionStatus(id, {
+    status,
+    adminNotes,
+    adminId: admin.id
+  });
+  if (!updated) {
+    throw new AppError(404, 'Data verifikasi pembayaran tidak ditemukan.');
+  }
+  return updated;
+}
+
+async function deleteAdminPaymentSubmission(id) {
+  const deleted = await ppdbRepository.deletePaymentSubmissionById(id);
+  if (!deleted) {
+    throw new AppError(404, 'Data verifikasi pembayaran tidak ditemukan.');
+  }
+  return deleted;
+}
+
 async function listAdminRegistrations(filters) {
   const { items, total, summary } = await ppdbRepository.findAdminRegistrations(filters);
   const totalPages = total === 0 ? 0 : Math.ceil(total / filters.limit);
@@ -213,6 +268,11 @@ module.exports = {
   uploadDocument,
   createRegistration,
   attachPaymentProof,
+  createPaymentSubmission,
+  checkPaymentSubmissionStatus,
+  listAdminPaymentSubmissions,
+  reviewAdminPaymentSubmission,
+  deleteAdminPaymentSubmission,
   listAdminRegistrations,
   exportAdminRegistrationsCsv,
   getAdminRegistrationDetail,

@@ -1,4 +1,5 @@
 const request = require('supertest');
+const mailer = require('../src/utils/mailer');
 const { query } = require('../src/config/database');
 const { app } = require('../src/app');
 const {
@@ -279,5 +280,72 @@ describe('Contact Messages Public Submission & Admin CRUD', () => {
       .delete(`/api/admin/contacts/${contactId}`)
       .set('Authorization', `Bearer ${token}`);
     expect(deleteAgainRes.status).toBe(404);
+  });
+
+  it('POST /api/admin/contacts/:id/reply validates email, sends reply via mailer, and marks ditindaklanjuti', async () => {
+    const admin = await createTestAdmin();
+    const token = signTestToken(admin);
+
+    const emailContact = await request(app).post('/api/contacts').send({
+      senderName: 'Bapak Nopal',
+      senderContact: 'nopal.ortu@example.com',
+      topic: 'Informasi PPDB',
+      message: 'Mohon informasi jadwal pendaftaran untuk Kelompok A tahun ajaran baru.'
+    });
+    const phoneContact = await request(app).post('/api/contacts').send({
+      senderName: 'Ibu Sari',
+      senderContact: '081234567890',
+      topic: 'Biaya Sekolah',
+      message: 'Apakah bisa bayar biaya pendaftaran secara bertahap di sekolah?'
+    });
+
+    // Rejects non-email contact with 400
+    const phoneReplyRes = await request(app)
+      .post(`/api/admin/contacts/${phoneContact.body.data.id}/reply`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        subject: 'Re: Biaya Sekolah',
+        replyMessage: 'Bisa Ibu, silakan hubungi tata usaha kami.'
+      });
+    expect(phoneReplyRes.status).toBe(400);
+
+    // Returns 503 clearly when SMTP is not configured
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    const unconfiguredRes = await request(app)
+      .post(`/api/admin/contacts/${emailContact.body.data.id}/reply`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        subject: 'Re: Informasi PPDB',
+        replyMessage: 'Assalamu alaikum Bapak, pendaftaran sudah dibuka setiap hari kerja.'
+      });
+    expect(unconfiguredRes.status).toBe(503);
+    if (prevUser !== undefined) process.env.SMTP_USER = prevUser;
+    if (prevPass !== undefined) process.env.SMTP_PASS = prevPass;
+
+    // Sends email via mailer and auto-updates status to ditindaklanjuti
+    const spy = vi.spyOn(mailer, 'sendEmail').mockResolvedValueOnce({
+      messageId: '<test-msg-001@aba-pacitan>',
+      accepted: ['nopal.ortu@example.com']
+    });
+
+    try {
+      const okRes = await request(app)
+        .post(`/api/admin/contacts/${emailContact.body.data.id}/reply`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          subject: 'Re: Informasi PPDB',
+          replyMessage: 'Assalamu alaikum Bapak, pendaftaran sudah dibuka setiap hari kerja.'
+        });
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.success).toBe(true);
+      expect(okRes.body.data.emailSentTo).toBe('nopal.ortu@example.com');
+      expect(okRes.body.data.contact.status).toBe('ditindaklanjuti');
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

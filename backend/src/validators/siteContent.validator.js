@@ -467,6 +467,173 @@ const updateAchievementSchema = z
     message: 'Minimal satu kolom prestasi harus dikirim untuk diperbarui.'
   });
 
+const aboutHighlightSchema = z.object({
+  title: z
+    .string({ required_error: 'Judul poin nilai wajib diisi.' })
+    .trim()
+    .min(2, 'Judul poin nilai minimal 2 karakter.')
+    .max(80, 'Judul poin nilai maksimal 80 karakter.'),
+  description: z
+    .string({ required_error: 'Deskripsi poin nilai wajib diisi.' })
+    .trim()
+    .min(5, 'Deskripsi poin nilai minimal 5 karakter.')
+    .max(400, 'Deskripsi poin nilai maksimal 400 karakter.')
+});
+
+const updateAboutSchoolSchema = z.object({
+  heading: z
+    .string({ required_error: 'Judul Tentang Sekolah wajib diisi.' })
+    .trim()
+    .min(5, 'Judul Tentang Sekolah minimal 5 karakter.')
+    .max(180, 'Judul Tentang Sekolah maksimal 180 karakter.'),
+  description: z
+    .string({ required_error: 'Deskripsi Tentang Sekolah wajib diisi.' })
+    .trim()
+    .min(10, 'Deskripsi Tentang Sekolah minimal 10 karakter.')
+    .max(1200, 'Deskripsi Tentang Sekolah maksimal 1200 karakter.'),
+  primaryPhotoUrl: requiredImageUrlSchema,
+  primaryPhotoAlt: z
+    .string({ invalid_type_error: 'Teks alt foto utama harus berupa teks.' })
+    .trim()
+    .max(250, 'Teks alt foto utama maksimal 250 karakter.')
+    .optional()
+    .default('Foto utama kegiatan Bustanul Athfal Aisyiyah Pacitan'),
+  secondaryPhotoUrl: requiredImageUrlSchema,
+  secondaryPhotoAlt: z
+    .string({ invalid_type_error: 'Teks alt foto kedua harus berupa teks.' })
+    .trim()
+    .max(250, 'Teks alt foto kedua maksimal 250 karakter.')
+    .optional()
+    .default('Foto kedua kegiatan Bustanul Athfal Aisyiyah Pacitan'),
+  highlights: z
+    .array(aboutHighlightSchema, {
+      required_error: 'Poin nilai Tentang Sekolah wajib diisi.',
+      invalid_type_error: 'Poin nilai harus berupa daftar.'
+    })
+    .min(1, 'Minimal 1 poin nilai harus dicantumkan.')
+    .max(5, 'Maksimal 5 poin nilai.'),
+  ctaLabel: z
+    .string({ invalid_type_error: 'Teks tombol harus berupa teks.' })
+    .trim()
+    .min(2, 'Teks tombol minimal 2 karakter.')
+    .max(100, 'Teks tombol maksimal 100 karakter.')
+    .optional()
+    .default('Baca profil Bustanul Athfal Aisyiyah Pacitan')
+});
+
+const FEATURED_PROGRAM_THEMES = ['sage', 'peach', 'sun'];
+
+const featuredProgramItemSchema = z.object({
+  badge: z
+    .string({ required_error: 'Label badge program wajib diisi.' })
+    .trim()
+    .min(2, 'Label badge program minimal 2 karakter.')
+    .max(60, 'Label badge program maksimal 60 karakter.'),
+  title: z
+    .string({ required_error: 'Nama program unggulan wajib diisi.' })
+    .trim()
+    .min(3, 'Nama program unggulan minimal 3 karakter.')
+    .max(120, 'Nama program unggulan maksimal 120 karakter.'),
+  tagline: z
+    .string({ required_error: 'Subjudul program unggulan wajib diisi.' })
+    .trim()
+    .min(3, 'Subjudul program minimal 3 karakter.')
+    .max(160, 'Subjudul program maksimal 160 karakter.'),
+  imageUrl: requiredImageUrlSchema,
+  imageAlt: z
+    .string({ invalid_type_error: 'Teks alt foto program harus berupa teks.' })
+    .trim()
+    .max(250, 'Teks alt foto program maksimal 250 karakter.')
+    .optional()
+    .default(''),
+  points: z
+    .array(
+      z
+        .string({ invalid_type_error: 'Setiap poin program harus berupa teks.' })
+        .trim()
+        .min(5, 'Setiap poin program minimal 5 karakter.')
+        .max(400, 'Setiap poin program maksimal 400 karakter.'),
+      {
+        required_error: 'Poin penjelasan program wajib diisi.',
+        invalid_type_error: 'Poin penjelasan program harus berupa daftar.'
+      }
+    )
+    .min(1, 'Minimal 1 poin penjelasan per program.')
+    .max(5, 'Maksimal 5 poin penjelasan per program.'),
+  footerTag: z
+    .string({ invalid_type_error: 'Label bawah kartu harus berupa teks.' })
+    .trim()
+    .max(60, 'Label bawah kartu maksimal 60 karakter.')
+    .optional()
+    .default('Program Unggulan'),
+  theme: z.enum(FEATURED_PROGRAM_THEMES).optional().default('sage')
+});
+
+const updateFeaturedProgramsSchema = z.object({
+  heading: z
+    .string({ required_error: 'Judul bagian Program Unggulan wajib diisi.' })
+    .trim()
+    .min(5, 'Judul bagian minimal 5 karakter.')
+    .max(180, 'Judul bagian maksimal 180 karakter.'),
+  subtitle: z
+    .string({ required_error: 'Deskripsi bagian Program Unggulan wajib diisi.' })
+    .trim()
+    .min(10, 'Deskripsi bagian minimal 10 karakter.')
+    .max(600, 'Deskripsi bagian maksimal 600 karakter.'),
+  programs: z
+    .array(featuredProgramItemSchema, {
+      required_error: 'Daftar program unggulan wajib diisi.',
+      invalid_type_error: 'Daftar program unggulan harus berupa array.'
+    })
+    .min(1, 'Minimal 1 program unggulan harus dicantumkan.')
+    .max(4, 'Maksimal 4 program unggulan.')
+});
+
+const teacherItemSchema = z.object({
+  name: z
+    .string({ required_error: 'Nama guru wajib diisi.' })
+    .trim()
+    .min(2, 'Nama guru minimal 2 karakter.')
+    .max(120, 'Nama guru maksimal 120 karakter.'),
+  role: z
+    .string({ required_error: 'Jabatan / kelas guru wajib diisi.' })
+    .trim()
+    .min(2, 'Jabatan / kelas minimal 2 karakter.')
+    .max(120, 'Jabatan / kelas maksimal 120 karakter.'),
+  description: z
+    .string({ required_error: 'Deskripsi singkat guru wajib diisi.' })
+    .trim()
+    .min(5, 'Deskripsi singkat guru minimal 5 karakter.')
+    .max(400, 'Deskripsi singkat guru maksimal 400 karakter.'),
+  photoUrl: nullableImageUrlSchema.optional().default(null),
+  photoAlt: z
+    .string({ invalid_type_error: 'Teks alt foto guru harus berupa teks.' })
+    .trim()
+    .max(250, 'Teks alt foto guru maksimal 250 karakter.')
+    .optional()
+    .default('')
+});
+
+const updateTeachersTeamSchema = z.object({
+  heading: z
+    .string({ required_error: 'Judul bagian Tim Tenaga Pendidik wajib diisi.' })
+    .trim()
+    .min(3, 'Judul bagian minimal 3 karakter.')
+    .max(160, 'Judul bagian maksimal 160 karakter.'),
+  subtitle: z
+    .string({ required_error: 'Deskripsi bagian Tim Tenaga Pendidik wajib diisi.' })
+    .trim()
+    .min(10, 'Deskripsi bagian minimal 10 karakter.')
+    .max(600, 'Deskripsi bagian maksimal 600 karakter.'),
+  teachers: z
+    .array(teacherItemSchema, {
+      required_error: 'Daftar tenaga pendidik wajib diisi.',
+      invalid_type_error: 'Daftar tenaga pendidik harus berupa array.'
+    })
+    .min(1, 'Minimal 1 tenaga pendidik harus dicantumkan.')
+    .max(16, 'Maksimal 16 tenaga pendidik.')
+});
+
 module.exports = {
   GALLERY_CATEGORIES,
   PUBLIC_GALLERY_CATEGORIES,
@@ -479,6 +646,9 @@ module.exports = {
   updateHeroSlideSchema,
   updatePrincipalGreetingSchema,
   updateHallwayInfoSchema,
+  updateAboutSchoolSchema,
+  updateFeaturedProgramsSchema,
+  updateTeachersTeamSchema,
   createFacilitySchema,
   updateFacilitySchema,
   createGalleryItemSchema,

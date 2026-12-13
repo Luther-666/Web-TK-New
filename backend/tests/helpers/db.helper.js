@@ -23,6 +23,7 @@ async function truncateAllTables() {
       hero_slides,
       site_settings,
       media_assets,
+      ppdb_payment_submissions,
       ppdb_documents,
       ppdb_disease_histories,
       ppdb_family_health,
@@ -35,6 +36,7 @@ async function truncateAllTables() {
     RESTART IDENTITY CASCADE
   `);
   await pool.query('ALTER SEQUENCE ppdb_reg_seq RESTART WITH 1');
+  await pool.query('ALTER SEQUENCE ppdb_pay_seq RESTART WITH 1');
 }
 
 async function createTestAdmin(overrides = {}) {

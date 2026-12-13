@@ -1,5 +1,9 @@
 const express = require('express');
-const { uploadRateLimiter, publicWriteRateLimiter } = require('../middlewares/rateLimit.middleware');
+const {
+  uploadRateLimiter,
+  publicWriteRateLimiter,
+  paymentStatusRateLimiter
+} = require('../middlewares/rateLimit.middleware');
 const { uploadSinglePpdbFile, verifyPpdbFileBuffer } = require('../middlewares/upload.middleware');
 const { validate } = require('../middlewares/validate.middleware');
 const { authenticate, authorize } = require('../middlewares/auth.middleware');
@@ -7,6 +11,11 @@ const {
   uploadPpdbBodySchema,
   createPpdbSchema,
   attachPaymentProofSchema,
+  createPaymentSubmissionSchema,
+  checkPaymentSubmissionStatusSchema,
+  listAdminPaymentSubmissionsQuerySchema,
+  paymentSubmissionIdParamsSchema,
+  reviewPaymentSubmissionSchema,
   listPpdbQuerySchema,
   exportPpdbQuerySchema,
   ppdbIdParamsSchema,
@@ -40,12 +49,50 @@ router.post(
   ppdbController.attachPaymentProof
 );
 
+router.post(
+  '/ppdb/payment-submissions',
+  publicWriteRateLimiter,
+  validate({ body: createPaymentSubmissionSchema }),
+  ppdbController.createPaymentSubmission
+);
+
+router.post(
+  '/ppdb/payment-submissions/status',
+  paymentStatusRateLimiter,
+  validate({ body: checkPaymentSubmissionStatusSchema }),
+  ppdbController.checkPaymentSubmissionStatus
+);
+
 router.get(
   '/admin/ppdb',
   authenticate,
   authorize('admin'),
   validate({ query: listPpdbQuerySchema }),
   ppdbController.listAdminRegistrations
+);
+
+router.get(
+  '/admin/ppdb/payments',
+  authenticate,
+  authorize('admin'),
+  validate({ query: listAdminPaymentSubmissionsQuerySchema }),
+  ppdbController.listAdminPaymentSubmissions
+);
+
+router.patch(
+  '/admin/ppdb/payments/:id',
+  authenticate,
+  authorize('admin'),
+  validate({ params: paymentSubmissionIdParamsSchema, body: reviewPaymentSubmissionSchema }),
+  ppdbController.reviewAdminPaymentSubmission
+);
+
+router.delete(
+  '/admin/ppdb/payments/:id',
+  authenticate,
+  authorize('admin'),
+  validate({ params: paymentSubmissionIdParamsSchema }),
+  ppdbController.deleteAdminPaymentSubmission
 );
 
 router.get(

@@ -1,9 +1,89 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../config/database');
+const { loadEnv } = require('../config/env');
 const AppError = require('../utils/AppError');
 
 const MAX_UNCLAIMED_UPLOAD_COUNT = 50;
 const MAX_UNCLAIMED_UPLOAD_BYTES = 50 * 1024 * 1024;
+let paymentGateSchemaReadyPromise = null;
+
+async function ensurePaymentGateSchema() {
+  if (!paymentGateSchemaReadyPromise) {
+    paymentGateSchemaReadyPromise = (async () => {
+      const checkRes = await query(`
+        SELECT
+          to_regclass('public.ppdb_payment_submissions') IS NOT NULL AS has_table,
+          EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'ppdb_registrations'
+              AND column_name = 'payment_submission_id'
+          ) AS has_col
+      `);
+
+      const row = checkRes.rows[0] || {};
+      if (row.has_table && row.has_col) {
+        return true;
+      }
+
+      await withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('migrate_006_ppdb_payment_gate'))");
+        await client.query(`
+          CREATE SEQUENCE IF NOT EXISTS ppdb_pay_seq START WITH 1 INCREMENT BY 1;
+
+          CREATE TABLE IF NOT EXISTS ppdb_payment_submissions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            payment_code VARCHAR(32) NOT NULL UNIQUE,
+            academic_year VARCHAR(16) NOT NULL DEFAULT '2026/2027',
+            nama_anak VARCHAR(150) NOT NULL,
+            nama_orang_tua VARCHAR(150) NOT NULL,
+            no_whatsapp VARCHAR(25) NOT NULL,
+            rencana_bayar VARCHAR(60) NOT NULL,
+            saluran_bayar VARCHAR(80) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'menunggu'
+              CHECK (status IN ('menunggu', 'disetujui', 'ditolak')),
+            admin_notes TEXT,
+            reviewed_by UUID REFERENCES admins(id) ON DELETE SET NULL,
+            reviewed_at TIMESTAMPTZ,
+            access_token_hash VARCHAR(64) NOT NULL,
+            proof_document_id UUID NOT NULL UNIQUE REFERENCES ppdb_documents(id) ON DELETE RESTRICT,
+            registration_id UUID UNIQUE REFERENCES ppdb_registrations(id) ON DELETE SET NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_ppdb_pay_sub_status_created
+            ON ppdb_payment_submissions (status, created_at DESC);
+
+          CREATE INDEX IF NOT EXISTS idx_ppdb_pay_sub_code_upper
+            ON ppdb_payment_submissions (UPPER(payment_code));
+
+          ALTER TABLE ppdb_registrations
+            ADD COLUMN IF NOT EXISTS payment_submission_id UUID UNIQUE REFERENCES ppdb_payment_submissions(id) ON DELETE SET NULL;
+        `);
+
+        const migTableRes = await client.query(
+          "SELECT to_regclass('public.schema_migrations') IS NOT NULL AS has_mig"
+        );
+        if (migTableRes.rows[0] && migTableRes.rows[0].has_mig) {
+          await client.query(
+            `INSERT INTO schema_migrations (filename)
+             VALUES ('006_ppdb_payment_gate.sql')
+             ON CONFLICT (filename) DO NOTHING`
+          );
+        }
+      });
+
+      return true;
+    })().catch((err) => {
+      paymentGateSchemaReadyPromise = null;
+      throw err;
+    });
+  }
+
+  return paymentGateSchemaReadyPromise;
+}
 
 const SORT_COLUMN_MAP = Object.freeze({
   created_at: 'r.created_at',
@@ -68,6 +148,27 @@ function verifyUploadToken(rawToken, storedHash) {
   return crypto.timingSafeEqual(computedBuf, storedBuf);
 }
 
+function buildPaymentApprovalToken({ id, paymentCode, proofDocumentId }) {
+  const { jwtSecret } = loadEnv();
+  return crypto
+    .createHmac('sha256', jwtSecret)
+    .update(`ppdb-pay-acc:${id}:${String(paymentCode || '').toUpperCase()}:${proofDocumentId}`)
+    .digest('hex');
+}
+
+function verifyPaymentApprovalToken(providedToken, { id, paymentCode, proofDocumentId }) {
+  if (typeof providedToken !== 'string' || providedToken.trim().length < 32) {
+    return false;
+  }
+  const expected = buildPaymentApprovalToken({ id, paymentCode, proofDocumentId });
+  const providedBuf = Buffer.from(providedToken.trim().toLowerCase(), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
 function escapeLikePattern(value) {
   return value.replace(/[!%_]/g, '!$&');
 }
@@ -97,6 +198,13 @@ function phonesMatchTimingSafe(inputPhone, storedPhone) {
     return false;
   }
   return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
+function normalizeNameForMatch(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 }
 
 function mapRegistrationListItem(row) {
@@ -149,6 +257,8 @@ function mapRegistrationDetail(row) {
     emailOrtu: row.email_ortu ?? null,
     rencanaBayar: row.rencana_bayar ?? null,
     saluranBayar: row.saluran_bayar ?? null,
+    paymentSubmissionId: row.payment_submission_id ?? null,
+    paymentCode: row.payment_code ?? null,
     penandatanganPernyataan: row.penandatangan_pernyataan ?? null,
     persetujuan: Boolean(row.persetujuan),
     namaAnak: row.nama_anak,
@@ -227,6 +337,53 @@ function mapDocumentMeta(row) {
   };
 }
 
+function mapPaymentSubmissionPublic(row, { includeApprovalToken = false } = {}) {
+  const isApproved = row.status === 'disetujui';
+  const isCompleted = Boolean(row.registration_id);
+  const mapped = {
+    id: row.id,
+    paymentCode: row.payment_code,
+    academicYear: row.academic_year,
+    namaAnak: row.nama_anak,
+    namaOrangTua: row.nama_orang_tua,
+    noWhatsapp: row.no_whatsapp,
+    rencanaBayar: row.rencana_bayar,
+    saluranBayar: row.saluran_bayar,
+    status: row.status,
+    adminNotes: row.admin_notes ?? null,
+    reviewedAt: toIsoString(row.reviewed_at),
+    registrationId: row.registration_id ?? null,
+    regCode: row.reg_code ?? null,
+    isRegistrationCompleted: isCompleted,
+    proofDocument: {
+      id: row.proof_document_id,
+      originalName: row.proof_original_name ?? null,
+      mimeType: row.proof_mime_type ?? null,
+      sizeBytes: row.proof_size_bytes !== null && row.proof_size_bytes !== undefined ? Number(row.proof_size_bytes) : null
+    },
+    createdAt: toIsoString(row.created_at),
+    updatedAt: toIsoString(row.updated_at)
+  };
+
+  if (includeApprovalToken && isApproved && !isCompleted) {
+    mapped.approvalToken = buildPaymentApprovalToken({
+      id: row.id,
+      paymentCode: row.payment_code,
+      proofDocumentId: row.proof_document_id
+    });
+  }
+
+  return mapped;
+}
+
+function mapPaymentSubmissionAdmin(row) {
+  return {
+    ...mapPaymentSubmissionPublic(row, { includeApprovalToken: false }),
+    reviewedBy: row.reviewed_by ?? null,
+    reviewedByName: row.reviewed_by_name ?? null
+  };
+}
+
 function buildListFilters({ search, status, kelompok, program }) {
   const whereClauses = [];
   const params = [];
@@ -269,17 +426,31 @@ async function createUploadedDocument({
   uploadTokenHash,
   fileData
 }) {
+  await ensurePaymentGateSchema();
+
   return withTransaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('ppdb_orphan_upload_quota'))");
 
     await client.query(
-      "DELETE FROM ppdb_documents WHERE registration_id IS NULL AND created_at < NOW() - INTERVAL '2 hours'"
+      `DELETE FROM ppdb_documents
+       WHERE registration_id IS NULL
+         AND created_at < NOW() - INTERVAL '2 hours'
+         AND NOT EXISTS (
+           SELECT 1
+           FROM ppdb_payment_submissions ps
+           WHERE ps.proof_document_id = ppdb_documents.id
+         )`
     );
 
     const quotaSql = `
       SELECT COUNT(*)::int AS cnt, COALESCE(SUM(size_bytes), 0)::bigint AS bytes
       FROM ppdb_documents
       WHERE registration_id IS NULL
+        AND NOT EXISTS (
+          SELECT 1
+          FROM ppdb_payment_submissions ps
+          WHERE ps.proof_document_id = ppdb_documents.id
+        )
     `;
     let quotaRes = await client.query(quotaSql);
     let cnt = Number(quotaRes.rows[0].cnt || 0);
@@ -287,7 +458,14 @@ async function createUploadedDocument({
 
     if (cnt >= MAX_UNCLAIMED_UPLOAD_COUNT || bytes + sizeBytes > MAX_UNCLAIMED_UPLOAD_BYTES) {
       await client.query(
-        "DELETE FROM ppdb_documents WHERE registration_id IS NULL AND created_at < NOW() - INTERVAL '15 minutes'"
+        `DELETE FROM ppdb_documents
+         WHERE registration_id IS NULL
+           AND created_at < NOW() - INTERVAL '15 minutes'
+           AND NOT EXISTS (
+             SELECT 1
+             FROM ppdb_payment_submissions ps
+             WHERE ps.proof_document_id = ppdb_documents.id
+           )`
       );
       quotaRes = await client.query(quotaSql);
       cnt = Number(quotaRes.rows[0].cnt || 0);
@@ -407,6 +585,13 @@ async function createSimpleRegistration(payload) {
       if (!verifyUploadToken(claim.uploadToken, docRow.upload_token_hash)) {
         throw new AppError(403, 'Token verifikasi berkas tidak valid.');
       }
+      const claimedBySubRes = await client.query(
+        'SELECT id FROM ppdb_payment_submissions WHERE proof_document_id = $1 LIMIT 1',
+        [claim.id]
+      );
+      if (claimedBySubRes.rows.length > 0) {
+        throw new AppError(409, 'Bukti pembayaran tersebut sudah digunakan pada pengajuan verifikasi lain.');
+      }
     }
 
     const seqRes = await client.query(
@@ -510,6 +695,13 @@ async function attachPaymentProofToRegistration({ regCode, noTelepon, buktiBayar
     if (!verifyUploadToken(buktiBayar.uploadToken, docRow.upload_token_hash)) {
       throw new AppError(403, 'Token verifikasi berkas tidak valid.');
     }
+    const claimedBySubRes = await client.query(
+      'SELECT id FROM ppdb_payment_submissions WHERE proof_document_id = $1 LIMIT 1',
+      [buktiBayar.id]
+    );
+    if (claimedBySubRes.rows.length > 0) {
+      throw new AppError(409, 'Bukti pembayaran tersebut sudah digunakan pada pengajuan verifikasi lain.');
+    }
 
     await client.query(
       'UPDATE ppdb_documents SET registration_id = $1 WHERE id = $2',
@@ -536,11 +728,415 @@ async function attachPaymentProofToRegistration({ regCode, noTelepon, buktiBayar
   });
 }
 
+async function createPaymentSubmission({
+  academicYear,
+  namaAnak,
+  namaOrangTua,
+  noWhatsapp,
+  rencanaBayar,
+  saluranBayar,
+  buktiBayar,
+  accessTokenHash
+}) {
+  await ensurePaymentGateSchema();
+
+  return withTransaction(async (client) => {
+    const docRes = await client.query(
+      `SELECT id, registration_id, doc_type, original_name, mime_type, size_bytes, upload_token_hash
+       FROM ppdb_documents
+       WHERE id = $1
+       FOR UPDATE`,
+      [buktiBayar.id]
+    );
+    const docRow = docRes.rows[0] || null;
+    if (!docRow) {
+      throw new AppError(
+        400,
+        'Bukti pembayaran tidak ditemukan atau sudah kedaluwarsa. Silakan unggah ulang.'
+      );
+    }
+    if (docRow.registration_id !== null) {
+      throw new AppError(409, 'Bukti pembayaran tersebut sudah digunakan pada pendaftaran lain.');
+    }
+    if (docRow.doc_type !== 'bukti_bayar') {
+      throw new AppError(400, 'Jenis berkas tidak sesuai untuk bukti pembayaran.');
+    }
+    if (!verifyUploadToken(buktiBayar.uploadToken, docRow.upload_token_hash)) {
+      throw new AppError(403, 'Token verifikasi berkas tidak valid.');
+    }
+
+    const existingSubRes = await client.query(
+      'SELECT id FROM ppdb_payment_submissions WHERE proof_document_id = $1 LIMIT 1',
+      [docRow.id]
+    );
+    if (existingSubRes.rows.length > 0) {
+      throw new AppError(409, 'Bukti pembayaran tersebut sudah dikirim sebelumnya.');
+    }
+
+    const seqRes = await client.query(
+      "SELECT 'PAY-2026-' || LPAD(nextval('ppdb_pay_seq')::text, 4, '0') AS payment_code"
+    );
+    const paymentCode = seqRes.rows[0].payment_code;
+
+    const insertRes = await client.query(
+      `INSERT INTO ppdb_payment_submissions (
+        payment_code,
+        academic_year,
+        nama_anak,
+        nama_orang_tua,
+        no_whatsapp,
+        rencana_bayar,
+        saluran_bayar,
+        status,
+        access_token_hash,
+        proof_document_id
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'menunggu', $8, $9)
+      RETURNING *`,
+      [
+        paymentCode,
+        academicYear,
+        namaAnak,
+        namaOrangTua,
+        noWhatsapp,
+        rencanaBayar,
+        saluranBayar,
+        accessTokenHash,
+        docRow.id
+      ]
+    );
+
+    const created = insertRes.rows[0];
+    return mapPaymentSubmissionPublic(
+      {
+        ...created,
+        reg_code: null,
+        proof_original_name: docRow.original_name,
+        proof_mime_type: docRow.mime_type,
+        proof_size_bytes: docRow.size_bytes
+      },
+      { includeApprovalToken: false }
+    );
+  });
+}
+
+async function findPaymentSubmissionStatus({ paymentCode, noWhatsapp, namaAnak, accessToken }) {
+  await ensurePaymentGateSchema();
+
+  const notFoundMessage =
+    'Data verifikasi pembayaran tidak ditemukan. Pastikan data yang dimasukkan sesuai dengan saat mengirim bukti pembayaran.';
+
+  if (paymentCode) {
+    const res = await query(
+      `SELECT
+         ps.*,
+         d.original_name AS proof_original_name,
+         d.mime_type AS proof_mime_type,
+         d.size_bytes AS proof_size_bytes,
+         r.reg_code AS reg_code
+       FROM ppdb_payment_submissions ps
+       JOIN ppdb_documents d ON d.id = ps.proof_document_id
+       LEFT JOIN ppdb_registrations r ON r.id = ps.registration_id
+       WHERE UPPER(ps.payment_code) = UPPER($1)
+       LIMIT 1`,
+      [paymentCode]
+    );
+
+    if (res.rows.length === 0) {
+      throw new AppError(404, notFoundMessage);
+    }
+
+    const row = res.rows[0];
+    const tokenOk = accessToken ? verifyUploadToken(accessToken, row.access_token_hash) : false;
+    const phoneOk = noWhatsapp ? phonesMatchTimingSafe(noWhatsapp, row.no_whatsapp) : false;
+
+    if (!tokenOk && !phoneOk) {
+      throw new AppError(404, notFoundMessage);
+    }
+
+    return mapPaymentSubmissionPublic(row, { includeApprovalToken: true });
+  }
+
+  const normalizedPhone = normalizePhoneForMatch(noWhatsapp);
+  const normalizedInputName = normalizeNameForMatch(namaAnak);
+  if (!normalizedPhone || normalizedInputName.length < 2) {
+    throw new AppError(404, notFoundMessage);
+  }
+
+  const candidatesRes = await query(
+    `SELECT
+       ps.*,
+       d.original_name AS proof_original_name,
+       d.mime_type AS proof_mime_type,
+       d.size_bytes AS proof_size_bytes,
+       r.reg_code AS reg_code
+     FROM ppdb_payment_submissions ps
+     JOIN ppdb_documents d ON d.id = ps.proof_document_id
+     LEFT JOIN ppdb_registrations r ON r.id = ps.registration_id
+     WHERE (
+       CASE
+         WHEN REGEXP_REPLACE(ps.no_whatsapp, '[^0-9]', '', 'g') LIKE '0%'
+           THEN '62' || SUBSTRING(REGEXP_REPLACE(ps.no_whatsapp, '[^0-9]', '', 'g') FROM 2)
+         ELSE REGEXP_REPLACE(ps.no_whatsapp, '[^0-9]', '', 'g')
+       END
+     ) = $1
+     ORDER BY ps.created_at DESC, ps.id DESC
+     LIMIT 20`,
+    [normalizedPhone]
+  );
+
+  if (candidatesRes.rows.length === 0) {
+    throw new AppError(404, notFoundMessage);
+  }
+
+  let matchedRow = candidatesRes.rows.find(
+    (r) =>
+      phonesMatchTimingSafe(noWhatsapp, r.no_whatsapp) &&
+      normalizeNameForMatch(r.nama_anak) === normalizedInputName
+  );
+
+  if (!matchedRow && normalizedInputName.length >= 3) {
+    matchedRow = candidatesRes.rows.find(
+      (r) =>
+        phonesMatchTimingSafe(noWhatsapp, r.no_whatsapp) &&
+        normalizeNameForMatch(r.nama_anak).includes(normalizedInputName)
+    );
+  }
+
+  if (!matchedRow) {
+    throw new AppError(404, notFoundMessage);
+  }
+
+  return mapPaymentSubmissionPublic(matchedRow, { includeApprovalToken: true });
+}
+
+async function findAdminPaymentSubmissions({ page, limit, search, status }) {
+  await ensurePaymentGateSchema();
+
+  const whereClauses = [];
+  const params = [];
+
+  if (status) {
+    params.push(status);
+    whereClauses.push(`ps.status = $${params.length}`);
+  }
+
+  if (search) {
+    params.push(`%${escapeLikePattern(search)}%`);
+    const placeholder = `$${params.length}`;
+    whereClauses.push(
+      `(ps.payment_code ILIKE ${placeholder} ESCAPE '!' OR ps.nama_anak ILIKE ${placeholder} ESCAPE '!' OR ps.nama_orang_tua ILIKE ${placeholder} ESCAPE '!' OR ps.no_whatsapp ILIKE ${placeholder} ESCAPE '!' OR ps.saluran_bayar ILIKE ${placeholder} ESCAPE '!' OR COALESCE(r.reg_code, '') ILIKE ${placeholder} ESCAPE '!')`
+    );
+  }
+
+  const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const offset = (page - 1) * limit;
+  const rowParams = [...params, limit, offset];
+
+  const joinSql = `
+    FROM ppdb_payment_submissions ps
+    JOIN ppdb_documents d ON d.id = ps.proof_document_id
+    LEFT JOIN admins ra ON ra.id = ps.reviewed_by
+    LEFT JOIN ppdb_registrations r ON r.id = ps.registration_id
+  `;
+
+  const [countRes, summaryRes, rowsRes] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS total ${joinSql} ${whereSql}`, params),
+    query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE status = 'menunggu')::int AS menunggu,
+         COUNT(*) FILTER (WHERE status = 'disetujui')::int AS disetujui,
+         COUNT(*) FILTER (WHERE status = 'ditolak')::int AS ditolak
+       FROM ppdb_payment_submissions`
+    ),
+    query(
+      `SELECT
+         ps.*,
+         d.original_name AS proof_original_name,
+         d.mime_type AS proof_mime_type,
+         d.size_bytes AS proof_size_bytes,
+         ra.full_name AS reviewed_by_name,
+         r.reg_code AS reg_code
+       ${joinSql}
+       ${whereSql}
+       ORDER BY
+         CASE ps.status WHEN 'menunggu' THEN 0 WHEN 'disetujui' THEN 1 ELSE 2 END ASC,
+         ps.created_at DESC,
+         ps.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      rowParams
+    )
+  ]);
+
+  const summaryRow = summaryRes.rows[0];
+  return {
+    items: rowsRes.rows.map(mapPaymentSubmissionAdmin),
+    total: Number(countRes.rows[0].total),
+    summary: {
+      total: Number(summaryRow.total),
+      menunggu: Number(summaryRow.menunggu),
+      disetujui: Number(summaryRow.disetujui),
+      ditolak: Number(summaryRow.ditolak)
+    }
+  };
+}
+
+async function reviewPaymentSubmissionStatus(id, { status, adminNotes, adminId }) {
+  await ensurePaymentGateSchema();
+
+  return withTransaction(async (client) => {
+    const existingRes = await client.query(
+      `SELECT id, registration_id
+       FROM ppdb_payment_submissions
+       WHERE id = $1
+       FOR UPDATE`,
+      [id]
+    );
+
+    if (existingRes.rows.length === 0) {
+      return null;
+    }
+
+    const existing = existingRes.rows[0];
+    if (existing.registration_id !== null && status !== 'disetujui') {
+      throw new AppError(
+        409,
+        'Pembayaran ini sudah digunakan untuk menyelesaikan formulir pendaftaran sehingga status tidak dapat diubah menjadi menunggu atau ditolak.'
+      );
+    }
+
+    const setClauses = [
+      'status = $2',
+      'reviewed_by = $3',
+      'reviewed_at = NOW()',
+      'updated_at = NOW()'
+    ];
+    const params = [id, status, adminId];
+
+    if (adminNotes !== undefined) {
+      params.push(adminNotes);
+      setClauses.push(`admin_notes = $${params.length}`);
+    }
+
+    await client.query(
+      `UPDATE ppdb_payment_submissions
+       SET ${setClauses.join(', ')}
+       WHERE id = $1`,
+      params
+    );
+
+    const updatedRes = await client.query(
+      `SELECT
+         ps.*,
+         d.original_name AS proof_original_name,
+         d.mime_type AS proof_mime_type,
+         d.size_bytes AS proof_size_bytes,
+         ra.full_name AS reviewed_by_name,
+         r.reg_code AS reg_code
+       FROM ppdb_payment_submissions ps
+       JOIN ppdb_documents d ON d.id = ps.proof_document_id
+       LEFT JOIN admins ra ON ra.id = ps.reviewed_by
+       LEFT JOIN ppdb_registrations r ON r.id = ps.registration_id
+       WHERE ps.id = $1
+       LIMIT 1`,
+      [id]
+    );
+
+    return mapPaymentSubmissionAdmin(updatedRes.rows[0]);
+  });
+}
+
+async function deletePaymentSubmissionById(id) {
+  await ensurePaymentGateSchema();
+
+  return withTransaction(async (client) => {
+    const existingRes = await client.query(
+      `SELECT id, payment_code, proof_document_id, registration_id
+       FROM ppdb_payment_submissions
+       WHERE id = $1
+       FOR UPDATE`,
+      [id]
+    );
+
+    if (existingRes.rows.length === 0) {
+      return null;
+    }
+
+    const existing = existingRes.rows[0];
+    if (existing.registration_id !== null) {
+      throw new AppError(
+        409,
+        'Data verifikasi pembayaran yang sudah terhubung dengan pendaftaran siswa tidak dapat dihapus.'
+      );
+    }
+
+    await client.query('DELETE FROM ppdb_payment_submissions WHERE id = $1', [id]);
+    await client.query(
+      'DELETE FROM ppdb_documents WHERE id = $1 AND registration_id IS NULL',
+      [existing.proof_document_id]
+    );
+
+    return {
+      id: existing.id,
+      paymentCode: existing.payment_code
+    };
+  });
+}
+
 async function createRegistration(payload) {
+  await ensurePaymentGateSchema();
+
   if (payload && payload.registrationMode === 'ringkas') {
     return createSimpleRegistration(payload);
   }
   return withTransaction(async (client) => {
+    const payClaim = payload.paymentSubmission;
+    const subRes = await client.query(
+      `SELECT id, payment_code, status, proof_document_id, registration_id
+       FROM ppdb_payment_submissions
+       WHERE id = $1
+       FOR UPDATE`,
+      [payClaim.id]
+    );
+    const subRow = subRes.rows[0] || null;
+    if (!subRow || subRow.payment_code.toUpperCase() !== payClaim.paymentCode.toUpperCase()) {
+      throw new AppError(
+        404,
+        'Data verifikasi pembayaran tidak ditemukan. Silakan cek kembali status pembayaran Anda.'
+      );
+    }
+    if (subRow.status === 'ditolak') {
+      throw new AppError(
+        403,
+        'Bukti pembayaran Anda ditolak oleh admin. Silakan unggah ulang bukti pembayaran yang valid terlebih dahulu.'
+      );
+    }
+    if (subRow.status !== 'disetujui') {
+      throw new AppError(
+        403,
+        'Bukti pembayaran belum disetujui (ACC) oleh admin. Formulir Tahap 2 baru dapat dikirim setelah ACC admin.'
+      );
+    }
+    if (subRow.registration_id !== null) {
+      throw new AppError(
+        409,
+        'Kode pembayaran yang telah disetujui ini sudah digunakan untuk pendaftaran sebelumnya.'
+      );
+    }
+    if (
+      !verifyPaymentApprovalToken(payClaim.approvalToken, {
+        id: subRow.id,
+        paymentCode: subRow.payment_code,
+        proofDocumentId: subRow.proof_document_id
+      })
+    ) {
+      throw new AppError(
+        403,
+        'Token persetujuan pembayaran tidak valid. Silakan muat ulang status verifikasi pembayaran Anda.'
+      );
+    }
+
     const claims = [
       { slot: 'akta', ...payload.documents.akta },
       { slot: 'kk', ...payload.documents.kk }
@@ -548,11 +1144,11 @@ async function createRegistration(payload) {
     if (payload.documents.foto) {
       claims.push({ slot: 'foto', ...payload.documents.foto });
     }
-    if (payload.documents.buktiBayar) {
-      claims.push({ slot: 'bukti_bayar', ...payload.documents.buktiBayar });
-    }
 
     const claimIds = claims.map((c) => c.id);
+    if (claimIds.includes(subRow.proof_document_id)) {
+      throw new AppError(400, 'Berkas Akta atau KK tidak boleh sama dengan file bukti pembayaran.');
+    }
     if (new Set(claimIds).size !== claimIds.length) {
       throw new AppError(400, 'Berkas yang dilampirkan tidak boleh sama antar kolom unggahan.');
     }
@@ -573,17 +1169,25 @@ async function createRegistration(payload) {
       throw new AppError(409, 'NIK anak tersebut sudah tercatat diterima pada tahun ajaran ini.');
     }
 
-    const sortedClaims = [...claims].sort((a, b) => a.id.localeCompare(b.id));
+    const allDocIdsToLock = [...claimIds, subRow.proof_document_id].sort((a, b) => a.localeCompare(b));
     const lockedDocs = new Map();
-    for (const claim of sortedClaims) {
+    for (const docId of allDocIdsToLock) {
       const docRes = await client.query(
         `SELECT id, registration_id, doc_type, upload_token_hash
          FROM ppdb_documents
          WHERE id = $1
          FOR UPDATE`,
-        [claim.id]
+        [docId]
       );
-      lockedDocs.set(claim.id, docRes.rows[0] || null);
+      lockedDocs.set(docId, docRes.rows[0] || null);
+    }
+
+    const proofDocRow = lockedDocs.get(subRow.proof_document_id);
+    if (!proofDocRow || proofDocRow.doc_type !== 'bukti_bayar') {
+      throw new AppError(400, 'Berkas bukti pembayaran yang diverifikasi tidak ditemukan.');
+    }
+    if (proofDocRow.registration_id !== null) {
+      throw new AppError(409, 'Berkas bukti pembayaran tersebut sudah terhubung dengan pendaftaran lain.');
     }
 
     for (const claim of claims) {
@@ -644,11 +1248,12 @@ async function createRegistration(payload) {
         no_whatsapp,
         jumlah_saudara,
         status_anak,
-        asal_sekolah
+        asal_sekolah,
+        payment_submission_id
       )
       VALUES (
         $1, $2, 'baru', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-        $14, $15, $16, $17, $18, $19, $20::date, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31
+        $14, $15, $16, $17, $18, $19, $20::date, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32
       )
       RETURNING id, reg_code, academic_year, status, created_at`,
       [
@@ -682,7 +1287,8 @@ async function createRegistration(payload) {
         anak.noWhatsapp,
         anak.jumlahSaudara,
         anak.statusAnak,
-        anak.asalSekolah
+        anak.asalSekolah,
+        subRow.id
       ]
     );
 
@@ -722,15 +1328,21 @@ async function createRegistration(payload) {
 
     await client.query(
       'UPDATE ppdb_documents SET registration_id = $1 WHERE id = ANY($2::uuid[])',
-      [registrationId, claimIds]
+      [registrationId, allDocIdsToLock]
+    );
+
+    await client.query(
+      'UPDATE ppdb_payment_submissions SET registration_id = $1, updated_at = NOW() WHERE id = $2',
+      [registrationId, subRow.id]
     );
 
     return {
       id: createdReg.id,
       regCode: createdReg.reg_code,
+      paymentCode: subRow.payment_code,
       academicYear: createdReg.academic_year,
       status: createdReg.status,
-      hasPaymentProof: Boolean(payload.documents.buktiBayar),
+      hasPaymentProof: true,
       submittedAt: toIsoString(createdReg.created_at)
     };
   });
@@ -831,6 +1443,8 @@ async function findAdminRegistrations({
 }
 
 async function findRegistrationDetailById(id) {
+  await ensurePaymentGateSchema();
+
   const regRes = await query(
     `SELECT
        r.id,
@@ -859,6 +1473,8 @@ async function findRegistrationDetailById(id) {
        r.email_ortu,
        r.rencana_bayar,
        r.saluran_bayar,
+       r.payment_submission_id,
+       ps.payment_code AS payment_code,
        r.penandatangan_pernyataan,
        r.persetujuan,
        r.nama_anak,
@@ -884,6 +1500,7 @@ async function findRegistrationDetailById(id) {
        r.updated_at
      FROM ppdb_registrations r
      LEFT JOIN admins va ON va.id = r.verified_by
+     LEFT JOIN ppdb_payment_submissions ps ON ps.id = r.payment_submission_id
      WHERE r.id = $1
      LIMIT 1`,
     [id]
@@ -1037,18 +1654,42 @@ async function updateRegistrationStatus(id, { status, adminNotes, adminId }) {
 }
 
 async function deleteRegistrationById(id) {
-  const result = await query(
-    `DELETE FROM ppdb_registrations
-     WHERE id = $1
-     RETURNING id`,
-    [id]
-  );
+  await ensurePaymentGateSchema();
 
-  if (result.rows.length === 0) {
-    return null;
-  }
+  return withTransaction(async (client) => {
+    const existingRes = await client.query(
+      `SELECT id, payment_submission_id
+       FROM ppdb_registrations
+       WHERE id = $1
+       FOR UPDATE`,
+      [id]
+    );
 
-  return { id: result.rows[0].id };
+    if (existingRes.rows.length === 0) {
+      return null;
+    }
+
+    const paymentSubmissionId = existingRes.rows[0].payment_submission_id;
+    if (paymentSubmissionId) {
+      await client.query(
+        'UPDATE ppdb_registrations SET payment_submission_id = NULL WHERE id = $1',
+        [id]
+      );
+      await client.query(
+        'DELETE FROM ppdb_payment_submissions WHERE id = $1',
+        [paymentSubmissionId]
+      );
+    }
+
+    const result = await client.query(
+      `DELETE FROM ppdb_registrations
+       WHERE id = $1
+       RETURNING id`,
+      [id]
+    );
+
+    return { id: result.rows[0].id };
+  });
 }
 
 async function findRegistrationsForExport({ search, status, kelompok, program }) {
@@ -1166,7 +1807,15 @@ async function findDocumentBinaryById(docId) {
 module.exports = {
   sha256Hex,
   verifyUploadToken,
+  buildPaymentApprovalToken,
+  verifyPaymentApprovalToken,
+  ensurePaymentGateSchema,
   createUploadedDocument,
+  createPaymentSubmission,
+  findPaymentSubmissionStatus,
+  findAdminPaymentSubmissions,
+  reviewPaymentSubmissionStatus,
+  deletePaymentSubmissionById,
   createRegistration,
   attachPaymentProofToRegistration,
   findAdminRegistrations,

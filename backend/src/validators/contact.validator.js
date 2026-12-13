@@ -104,10 +104,30 @@ const updateContactStatusSchema = z.object({
   })
 });
 
+const replyContactSchema = z.object({
+  subject: z
+    .string({
+      required_error: 'Subjek balasan email wajib diisi.',
+      invalid_type_error: 'Subjek balasan email harus berupa teks.'
+    })
+    .trim()
+    .min(3, 'Subjek balasan minimal 3 karakter.')
+    .max(180, 'Subjek balasan maksimal 180 karakter.'),
+  replyMessage: z
+    .string({
+      required_error: 'Isi pesan balasan wajib diisi.',
+      invalid_type_error: 'Isi pesan balasan harus berupa teks.'
+    })
+    .trim()
+    .min(5, 'Isi pesan balasan minimal 5 karakter.')
+    .max(4000, 'Isi pesan balasan maksimal 4000 karakter.')
+});
+
 module.exports = {
   CONTACT_STATUSES,
   createContactSchema,
   listContactQuerySchema,
   contactIdParamsSchema,
-  updateContactStatusSchema
+  updateContactStatusSchema,
+  replyContactSchema
 };

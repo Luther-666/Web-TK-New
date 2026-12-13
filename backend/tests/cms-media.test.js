@@ -98,10 +98,10 @@ describe('CMS Media Uploads & Site Content API', () => {
     expect(missingId.status).toBe(404);
   });
 
-  it('2. seedSiteContent seeds 3 settings, 4 hero slides, 4 facilities, and 13 gallery items idempotently', async () => {
+  it('2. seedSiteContent seeds 6 settings, 4 hero slides, 4 facilities, and 13 gallery items idempotently', async () => {
     const first = await seedSiteContent(pool);
     expect(first).toEqual({
-      settingsInserted: 3,
+      settingsInserted: 6,
       heroSlidesInserted: 4,
       facilitiesInserted: 4,
       galleryInserted: 13
@@ -517,5 +517,200 @@ describe('CMS Media Uploads & Site Content API', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(deleted.status).toBe(200);
     expect((await request(app).get(upAch.body.data.url)).status).toBe(404);
+  });
+
+  it('9. About School supports 2 photo uploads, ref-count protection, and auto-cleanup on replace', async () => {
+    const up1 = await request(app)
+      .post('/api/admin/media')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', VALID_JPEG, { filename: 'about-1-new.jpg', contentType: 'image/jpeg' });
+    const up2 = await request(app)
+      .post('/api/admin/media')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', VALID_PNG, { filename: 'about-2-new.png', contentType: 'image/png' });
+    expect(up1.status).toBe(201);
+    expect(up2.status).toBe(201);
+
+    const saved = await request(app)
+      .put('/api/admin/site-content/about')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Rumah belajar penuh kasih untuk putra-putri Anda',
+        description: 'Lingkungan belajar Islami yang menyenangkan dengan pendampingan guru berpengalaman.',
+        primaryPhotoUrl: up1.body.data.url,
+        primaryPhotoAlt: 'Kegiatan bercerita di kelas',
+        secondaryPhotoUrl: up2.body.data.url,
+        secondaryPhotoAlt: 'Kegiatan doa pagi bersama',
+        highlights: [
+          { title: 'Islami', description: 'Pembiasaan doa harian dan akhlak mulia setiap pagi.' },
+          { title: 'Ceria', description: 'Belajar melalui bermain kreatif tanpa tekanan.' },
+          { title: 'Mandiri', description: 'Melatih kemandirian dan rasa percaya diri anak.' }
+        ],
+        ctaLabel: 'Kenali Profil Sekolah'
+      });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.primaryPhotoUrl).toBe(up1.body.data.url);
+    expect(saved.body.data.secondaryPhotoUrl).toBe(up2.body.data.url);
+
+    // Both uploaded images are protected from manual deletion
+    const del1Blocked = await request(app)
+      .delete(`/api/admin/media/${up1.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const del2Blocked = await request(app)
+      .delete(`/api/admin/media/${up2.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(del1Blocked.status).toBe(409);
+    expect(del2Blocked.status).toBe(409);
+
+    const publicSite = await request(app).get('/api/site-content');
+    expect(publicSite.status).toBe(200);
+    expect(publicSite.body.data.aboutSchool.heading).toBe('Rumah belajar penuh kasih untuk putra-putri Anda');
+    expect(publicSite.body.data.aboutSchool.primaryPhotoUrl).toBe(up1.body.data.url);
+    expect(publicSite.body.data.aboutSchool.secondaryPhotoUrl).toBe(up2.body.data.url);
+
+    // Replacing photo 1 cleans up old photo 1 while keeping photo 2 intact
+    const replaced = await request(app)
+      .put('/api/admin/site-content/about')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Rumah belajar penuh kasih untuk putra-putri Anda',
+        description: 'Lingkungan belajar Islami yang menyenangkan dengan pendampingan guru berpengalaman.',
+        primaryPhotoUrl: 'assets/images/hero/about-1.jpg',
+        secondaryPhotoUrl: up2.body.data.url,
+        highlights: [
+          { title: 'Islami', description: 'Pembiasaan doa harian dan akhlak mulia setiap pagi.' }
+        ]
+      });
+    expect(replaced.status).toBe(200);
+    expect((await request(app).get(up1.body.data.url)).status).toBe(404);
+    expect((await request(app).get(up2.body.data.url)).status).toBe(200);
+  });
+
+  it('10. Featured Programs supports dynamic program cards, photo upload, and media cleanup', async () => {
+    const upProg = await request(app)
+      .post('/api/admin/media')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', VALID_JPEG, { filename: 'program-sains-baru.jpg', contentType: 'image/jpeg' });
+    expect(upProg.status).toBe(201);
+
+    const saved = await request(app)
+      .put('/api/admin/site-content/featured-programs')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Program Unggulan BA Aisyiyah Pacitan',
+        subtitle: 'Memadukan sains, nilai religius, dan kreativitas anak usia dini.',
+        programs: [
+          {
+            badge: 'A. Program Sains',
+            title: 'Program Sains Cilik',
+            tagline: 'Eksplorasi & Percobaan Sederhana',
+            imageUrl: upProg.body.data.url,
+            imageAlt: 'Kegiatan sains anak',
+            points: ['Mengenalkan sains lewat eksperimen sederhana yang aman.'],
+            footerTag: 'Eksplorasi Alam',
+            theme: 'sage'
+          },
+          {
+            badge: 'B. Program Religius',
+            title: 'Program Religius',
+            tagline: 'Akhlak Mulia & Ibadah Harian',
+            imageUrl: 'assets/images/hero/about-2.jpg',
+            imageAlt: 'Kegiatan doa harian',
+            points: ['Membiasakan doa harian dan shalat dhuha berjamaah.'],
+            footerTag: 'Karakter Islami',
+            theme: 'peach'
+          }
+        ]
+      });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.programs).toHaveLength(2);
+    expect(saved.body.data.programs[0].imageUrl).toBe(upProg.body.data.url);
+
+    const delBlocked = await request(app)
+      .delete(`/api/admin/media/${upProg.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delBlocked.status).toBe(409);
+
+    const publicSite = await request(app).get('/api/site-content');
+    expect(publicSite.status).toBe(200);
+    expect(publicSite.body.data.featuredPrograms.heading).toBe('Program Unggulan BA Aisyiyah Pacitan');
+    expect(publicSite.body.data.featuredPrograms.programs[0].title).toBe('Program Sains Cilik');
+
+    // Replace photo -> old uploaded photo auto-cleaned
+    const updated = await request(app)
+      .put('/api/admin/site-content/featured-programs')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Program Unggulan BA Aisyiyah Pacitan',
+        subtitle: 'Memadukan sains, nilai religius, dan kreativitas anak usia dini.',
+        programs: [
+          {
+            badge: 'A. Program Sains',
+            title: 'Program Sains Cilik',
+            tagline: 'Eksplorasi & Percobaan Sederhana',
+            imageUrl: 'assets/images/activities/berkebun.jpg',
+            points: ['Mengenalkan sains lewat eksperimen sederhana yang aman.'],
+            footerTag: 'Eksplorasi Alam',
+            theme: 'sage'
+          }
+        ]
+      });
+    expect(updated.status).toBe(200);
+    expect((await request(app).get(upProg.body.data.url)).status).toBe(404);
+  });
+
+  it('11. Teachers Team supports teacher portrait upload, ref-count protection, and auto-cleanup', async () => {
+    const upTeacher = await request(app)
+      .post('/api/admin/media')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', VALID_JPEG, { filename: 'guru-a1.jpg', contentType: 'image/jpeg' });
+    expect(upTeacher.status).toBe(201);
+
+    const saved = await request(app)
+      .put('/api/admin/site-content/teachers')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Tim Tenaga Pendidik',
+        subtitle: 'Para pendidik berpengalaman dan penuh kasih sayang.',
+        teachers: [
+          {
+            name: 'Ibu Siti Aminah, S.Pd',
+            role: 'Wali Kelas Kelompok A1',
+            description: 'Pendampingan adaptasi dini, kemandirian, dan bermain sensori.',
+            photoUrl: upTeacher.body.data.url,
+            photoAlt: 'Foto Ibu Siti Aminah'
+          }
+        ]
+      });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.teachers).toHaveLength(1);
+    expect(saved.body.data.teachers[0].photoUrl).toBe(upTeacher.body.data.url);
+
+    const delBlocked = await request(app)
+      .delete(`/api/admin/media/${upTeacher.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delBlocked.status).toBe(409);
+
+    const publicSite = await request(app).get('/api/site-content');
+    expect(publicSite.status).toBe(200);
+    expect(publicSite.body.data.teachersTeam.teachers[0].name).toBe('Ibu Siti Aminah, S.Pd');
+
+    const cleared = await request(app)
+      .put('/api/admin/site-content/teachers')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heading: 'Tim Tenaga Pendidik',
+        subtitle: 'Para pendidik berpengalaman dan penuh kasih sayang.',
+        teachers: [
+          {
+            name: 'Ibu Siti Aminah, S.Pd',
+            role: 'Wali Kelas Kelompok A1',
+            description: 'Pendampingan adaptasi dini, kemandirian, dan bermain sensori.',
+            photoUrl: null
+          }
+        ]
+      });
+    expect(cleared.status).toBe(200);
+    expect((await request(app).get(upTeacher.body.data.url)).status).toBe(404);
   });
 });

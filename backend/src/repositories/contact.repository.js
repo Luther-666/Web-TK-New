@@ -85,6 +85,22 @@ async function listContacts({ status, search, page, limit }) {
   };
 }
 
+async function findContactById(id) {
+  const result = await query(
+    `SELECT ${CONTACT_COLUMNS}
+     FROM contact_messages
+     WHERE id = $1
+     LIMIT 1`,
+    [id]
+  );
+
+  if (result.rows.length === 0) {
+    return null;
+  }
+
+  return mapContact(result.rows[0]);
+}
+
 async function updateContactStatus(id, status) {
   const result = await query(
     `UPDATE contact_messages
@@ -118,6 +134,7 @@ async function deleteContactById(id) {
 
 module.exports = {
   createContact,
+  findContactById,
   listContacts,
   updateContactStatus,
   deleteContactById

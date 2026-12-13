@@ -60,6 +60,13 @@ body[data-page="admin"] .sidebar-menu .nav-link {
   min-height: 44px;
 }
 
+/* Sticky Top Header in Admin Dashboard */
+body[data-page="admin"] .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 1034;
+}
+
 body[data-page="admin"] .btn {
   display: inline-flex;
   align-items: center;
@@ -355,13 +362,120 @@ body[data-page="admin"] .breadcrumb a {
   word-break: break-word;
 }
 
-/* CMS Appearance & Media Upload Styling */
-body[data-page="admin"] .cms-subtabs .nav-link {
-  min-height: 44px;
+/* CMS Appearance & Media Upload Styling (Single-Row Scrollable Tabs) */
+.cms-tabs-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.65rem 0;
+  border-bottom: 1px solid var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+}
+
+.cms-tabs-scroll-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+  color: var(--bs-secondary-color);
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 0.45rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+.cms-tabs-scroll-btn:hover:not(:disabled) {
+  background-color: rgba(21, 128, 61, 0.08);
+  border-color: rgba(21, 128, 61, 0.35);
+  color: var(--aba-brand);
+}
+
+.cms-tabs-scroll-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cms-tabs-scroll-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+body[data-page="admin"] .cms-subtabs {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+body[data-page="admin"] .cms-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+body[data-page="admin"] .cms-subtabs .nav-item {
+  flex: 0 0 auto;
+}
+
+body[data-page="admin"] .cms-subtabs .nav-link {
+  min-width: 108px;
+  padding: 0.65rem 0.9rem 0.7rem;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0.5rem 0.5rem 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  color: var(--bs-secondary-color);
+  background: transparent;
+  font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+body[data-page="admin"] .cms-subtabs .nav-link .lucide-icon,
+body[data-page="admin"] .cms-subtabs .nav-link svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.9;
+}
+
+body[data-page="admin"] .cms-subtabs .nav-link:hover {
+  color: var(--aba-brand);
+  background-color: rgba(21, 128, 61, 0.05);
+}
+
+body[data-page="admin"] .cms-subtabs .nav-link.active {
+  color: var(--aba-brand);
+  background-color: rgba(21, 128, 61, 0.08);
+  border-bottom-color: var(--aba-brand);
+  font-weight: 700;
+}
+
+@media (max-width: 575.98px) {
+  .cms-tabs-shell {
+    padding: 0.4rem 0.45rem 0;
+  }
+
+  body[data-page="admin"] .cms-subtabs .nav-link {
+    min-width: 92px;
+    padding: 0.55rem 0.7rem 0.6rem;
+    font-size: 0.75rem;
+  }
 }
 
 .cms-media-thumb {

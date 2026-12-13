@@ -96,10 +96,25 @@
     width: 64px;
     opacity: 0.68;
   }
+
+  .tk-bunting {
+    width: 116px;
+    opacity: 0.78;
+  }
+
+  .tk-bunting--top-right {
+    display: none;
+  }
 }
 
 @media (max-width: 1023px) {
   .tk-accent-desktop-only {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1199px) {
+  .tk-gutter-only {
     display: none !important;
   }
 }

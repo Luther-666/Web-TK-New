@@ -6,7 +6,8 @@ const {
   createContactSchema,
   listContactQuerySchema,
   contactIdParamsSchema,
-  updateContactStatusSchema
+  updateContactStatusSchema,
+  replyContactSchema
 } = require('../validators/contact.validator');
 const contactController = require('../controllers/contact.controller');
 
@@ -33,6 +34,14 @@ router.patch(
   authorize('admin'),
   validate({ params: contactIdParamsSchema, body: updateContactStatusSchema }),
   contactController.updateContactStatus
+);
+
+router.post(
+  '/admin/contacts/:id/reply',
+  authenticate,
+  authorize('admin'),
+  validate({ params: contactIdParamsSchema, body: replyContactSchema }),
+  contactController.replyContactByEmail
 );
 
 router.delete(

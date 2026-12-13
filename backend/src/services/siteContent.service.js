@@ -3,14 +3,31 @@ const siteContentRepository = require('../repositories/siteContent.repository');
 const {
   INITIAL_HERO_CONTENT,
   INITIAL_PRINCIPAL_GREETING,
-  INITIAL_HALLWAY_INFO
+  INITIAL_HALLWAY_INFO,
+  INITIAL_ABOUT_SCHOOL,
+  INITIAL_FEATURED_PROGRAMS,
+  INITIAL_TEACHERS_TEAM
 } = require('../../seeds/run-seed');
 
 async function getPublicSiteContent() {
-  const [heroSetting, principalSetting, hallwaySetting, heroSlides, facilities, homeActivities, achievements] = await Promise.all([
+  const [
+    heroSetting,
+    principalSetting,
+    hallwaySetting,
+    aboutSetting,
+    featuredProgramsSetting,
+    teachersTeamSetting,
+    heroSlides,
+    facilities,
+    homeActivities,
+    achievements
+  ] = await Promise.all([
     siteContentRepository.getSetting('hero_content'),
     siteContentRepository.getSetting('principal_greeting'),
     siteContentRepository.getSetting('hallway_info'),
+    siteContentRepository.getSetting('about_school'),
+    siteContentRepository.getSetting('featured_programs'),
+    siteContentRepository.getSetting('teachers_team'),
     siteContentRepository.listHeroSlides({ activeOnly: true }),
     siteContentRepository.listFacilities({ activeOnly: true }),
     siteContentRepository.listGalleryItems({ activeOnly: true, homeOnly: true }),
@@ -26,6 +43,15 @@ async function getPublicSiteContent() {
     hallwayInfo: hallwaySetting
       ? { ...INITIAL_HALLWAY_INFO, ...hallwaySetting }
       : { ...INITIAL_HALLWAY_INFO },
+    aboutSchool: aboutSetting
+      ? { ...INITIAL_ABOUT_SCHOOL, ...aboutSetting }
+      : { ...INITIAL_ABOUT_SCHOOL },
+    featuredPrograms: featuredProgramsSetting
+      ? { ...INITIAL_FEATURED_PROGRAMS, ...featuredProgramsSetting }
+      : { ...INITIAL_FEATURED_PROGRAMS },
+    teachersTeam: teachersTeamSetting
+      ? { ...INITIAL_TEACHERS_TEAM, ...teachersTeamSetting }
+      : { ...INITIAL_TEACHERS_TEAM },
     facilities,
     homeActivities,
     achievements
@@ -44,10 +70,24 @@ async function getPublicAchievements() {
 }
 
 async function getAdminSiteContent() {
-  const [heroSetting, principalSetting, hallwaySetting, heroSlides, facilities, galleryItems, achievements] = await Promise.all([
+  const [
+    heroSetting,
+    principalSetting,
+    hallwaySetting,
+    aboutSetting,
+    featuredProgramsSetting,
+    teachersTeamSetting,
+    heroSlides,
+    facilities,
+    galleryItems,
+    achievements
+  ] = await Promise.all([
     siteContentRepository.getSetting('hero_content'),
     siteContentRepository.getSetting('principal_greeting'),
     siteContentRepository.getSetting('hallway_info'),
+    siteContentRepository.getSetting('about_school'),
+    siteContentRepository.getSetting('featured_programs'),
+    siteContentRepository.getSetting('teachers_team'),
     siteContentRepository.listHeroSlides({ activeOnly: false }),
     siteContentRepository.listFacilities({ activeOnly: false }),
     siteContentRepository.listGalleryItems({ activeOnly: false }),
@@ -67,6 +107,15 @@ async function getAdminSiteContent() {
     hallwayInfo: hallwaySetting
       ? { ...INITIAL_HALLWAY_INFO, ...hallwaySetting }
       : { ...INITIAL_HALLWAY_INFO },
+    aboutSchool: aboutSetting
+      ? { ...INITIAL_ABOUT_SCHOOL, ...aboutSetting }
+      : { ...INITIAL_ABOUT_SCHOOL },
+    featuredPrograms: featuredProgramsSetting
+      ? { ...INITIAL_FEATURED_PROGRAMS, ...featuredProgramsSetting }
+      : { ...INITIAL_FEATURED_PROGRAMS },
+    teachersTeam: teachersTeamSetting
+      ? { ...INITIAL_TEACHERS_TEAM, ...teachersTeamSetting }
+      : { ...INITIAL_TEACHERS_TEAM },
     facilities,
     galleryItems,
     achievements,
@@ -112,6 +161,30 @@ async function updatePrincipalGreeting(payload, admin) {
 async function updateHallwayInfo(payload, admin) {
   return siteContentRepository.upsertSetting(
     'hallway_info',
+    payload,
+    admin ? admin.id : null
+  );
+}
+
+async function updateAboutSchool(payload, admin) {
+  return siteContentRepository.upsertSetting(
+    'about_school',
+    payload,
+    admin ? admin.id : null
+  );
+}
+
+async function updateFeaturedPrograms(payload, admin) {
+  return siteContentRepository.upsertSetting(
+    'featured_programs',
+    payload,
+    admin ? admin.id : null
+  );
+}
+
+async function updateTeachersTeam(payload, admin) {
+  return siteContentRepository.upsertSetting(
+    'teachers_team',
     payload,
     admin ? admin.id : null
   );
@@ -188,6 +261,9 @@ module.exports = {
   deleteHeroSlide,
   updatePrincipalGreeting,
   updateHallwayInfo,
+  updateAboutSchool,
+  updateFeaturedPrograms,
+  updateTeachersTeam,
   createFacility,
   updateFacility,
   deleteFacility,

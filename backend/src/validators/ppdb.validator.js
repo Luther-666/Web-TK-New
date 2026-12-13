@@ -2,6 +2,7 @@ const { z } = require('zod');
 
 const PPDB_DOC_TYPES = ['akta', 'kk', 'foto', 'bukti_bayar'];
 const PPDB_STATUSES = ['baru', 'verifikasi', 'diterima', 'ditolak'];
+const PPDB_PAYMENT_STATUSES = ['menunggu', 'disetujui', 'ditolak'];
 const PPDB_GROUPS = ['kelompok-a', 'kelompok-b'];
 const PPDB_UNIFORM_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const PPDB_GENDERS = ['Laki-laki', 'Perempuan'];
@@ -12,6 +13,7 @@ const PPDB_SORT_ORDERS = ['asc', 'desc'];
 const DATE_ISO_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NIK_REGEX = /^\d{16}$/;
 const ACADEMIC_YEAR_REGEX = /^\d{4}\/\d{4}$/;
+const PAYMENT_CODE_REGEX = /^PAY-\d{4}-\d{4,}$/;
 const WA_PHONE_REGEX = /^(08|628|\+628)[0-9]{8,13}$/;
 const GENERAL_PHONE_REGEX = /^(0|\+?62)[0-9]{7,14}$/;
 
@@ -371,6 +373,147 @@ const attachPaymentProofSchema = z.object({
   buktiBayar: documentClaimSchema
 });
 
+const createPaymentSubmissionSchema = z.object({
+  academicYear: z.preprocess(
+    stringWithDefault('2026/2027'),
+    z
+      .string({
+        invalid_type_error: 'Tahun ajaran harus berupa teks.'
+      })
+      .trim()
+      .regex(ACADEMIC_YEAR_REGEX, 'Format tahun ajaran harus YYYY/YYYY.')
+  ),
+  namaAnak: requiredTextField(2, 150, 'Nama anak'),
+  namaOrangTua: requiredTextField(2, 150, 'Nama orang tua'),
+  noWhatsapp: phoneField(
+    WA_PHONE_REGEX,
+    'Nomor WhatsApp',
+    'Nomor WhatsApp harus diawali 08, 628, atau +628 dan terdiri dari 10 sampai 15 digit.'
+  ),
+  rencanaBayar: requiredTextField(2, 60, 'Skema pembayaran'),
+  saluranBayar: requiredTextField(2, 80, 'Saluran pembayaran'),
+  buktiBayar: z.object(
+    {
+      id: documentClaimSchema.shape.id,
+      uploadToken: documentClaimSchema.shape.uploadToken
+    },
+    {
+      required_error: 'Bukti pembayaran transfer wajib diunggah.',
+      invalid_type_error: 'Bukti pembayaran transfer wajib diunggah dengan format yang valid.'
+    }
+  )
+});
+
+const checkPaymentSubmissionStatusSchema = z
+  .object({
+    paymentCode: z.preprocess(
+      emptyStringToUndefined,
+      z
+        .string({
+          invalid_type_error: 'Kode pembayaran harus berupa teks.'
+        })
+        .trim()
+        .toUpperCase()
+        .regex(PAYMENT_CODE_REGEX, 'Format kode pembayaran tidak valid (contoh: PAY-2026-0001).')
+        .optional()
+    ),
+    noWhatsapp: z.preprocess(
+      emptyStringToUndefined,
+      phoneField(
+        WA_PHONE_REGEX,
+        'Nomor WhatsApp',
+        'Nomor WhatsApp harus diawali 08, 628, atau +628 dan terdiri dari 10 sampai 15 digit.'
+      ).optional()
+    ),
+    namaAnak: z.preprocess(
+      emptyStringToUndefined,
+      z
+        .string({
+          invalid_type_error: 'Nama anak harus berupa teks.'
+        })
+        .trim()
+        .min(2, 'Nama anak minimal 2 karakter.')
+        .max(150, 'Nama anak maksimal 150 karakter.')
+        .optional()
+    ),
+    accessToken: z.preprocess(
+      emptyStringToUndefined,
+      z
+        .string({
+          invalid_type_error: 'Token akses pembayaran harus berupa teks.'
+        })
+        .trim()
+        .min(32, 'Token akses pembayaran tidak valid.')
+        .max(128, 'Token akses pembayaran tidak valid.')
+        .optional()
+    )
+  })
+  .superRefine((data, ctx) => {
+    const hasCodeWithAuth = Boolean(data.paymentCode && (data.accessToken || data.noWhatsapp));
+    const hasPhoneWithName = Boolean(data.noWhatsapp && data.namaAnak);
+
+    if (hasCodeWithAuth || hasPhoneWithName) {
+      return;
+    }
+
+    if (data.paymentCode && !data.noWhatsapp && !data.accessToken) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['noWhatsapp'],
+        message: 'Nomor WhatsApp wajib diisi untuk mengecek status pembayaran.'
+      });
+      return;
+    }
+
+    if (!data.noWhatsapp) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['noWhatsapp'],
+        message: 'Masukkan nomor WhatsApp yang digunakan saat mengirim bukti pembayaran.'
+      });
+    }
+
+    if (!data.paymentCode && !data.namaAnak) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['namaAnak'],
+        message: 'Masukkan nama anak atau kode pembayaran untuk mengecek status.'
+      });
+    }
+  });
+
+const paymentApprovalClaimSchema = z.object(
+  {
+    id: z
+      .string({
+        required_error: 'ID verifikasi pembayaran wajib diisi.',
+        invalid_type_error: 'ID verifikasi pembayaran harus berupa UUID.'
+      })
+      .trim()
+      .uuid('ID verifikasi pembayaran harus berupa UUID yang valid.'),
+    paymentCode: z
+      .string({
+        required_error: 'Kode pembayaran wajib diisi.',
+        invalid_type_error: 'Kode pembayaran harus berupa teks.'
+      })
+      .trim()
+      .toUpperCase()
+      .regex(PAYMENT_CODE_REGEX, 'Format kode pembayaran tidak valid (contoh: PAY-2026-0001).'),
+    approvalToken: z
+      .string({
+        required_error: 'Token persetujuan admin wajib diisi.',
+        invalid_type_error: 'Token persetujuan admin harus berupa teks.'
+      })
+      .trim()
+      .min(32, 'Token persetujuan admin tidak valid.')
+      .max(128, 'Token persetujuan admin tidak valid.')
+  },
+  {
+    required_error: 'Bukti pembayaran wajib diverifikasi dan disetujui (ACC) admin terlebih dahulu sebelum mengirim pendaftaran.',
+    invalid_type_error: 'Data persetujuan pembayaran tidak valid.'
+  }
+);
+
 const createLegacyPpdbSchema = z
   .object({
     academicYear: z.preprocess(
@@ -485,27 +628,26 @@ const createLegacyPpdbSchema = z
         .max(5, 'Riwayat penyakit maksimal 5 baris.')
         .transform((rows) => rows.filter((row) => Boolean(row.jenisPenyakit)))
     ),
+    paymentSubmission: paymentApprovalClaimSchema,
     documents: z.object(
       {
         akta: documentClaimSchema,
         kk: documentClaimSchema,
-        foto: z.preprocess(
-          (val) => (val === undefined ? null : val),
-          documentClaimSchema.nullable()
-        ),
-        buktiBayar: z.object(
-          {
-            id: documentClaimSchema.shape.id,
-            uploadToken: documentClaimSchema.shape.uploadToken
-          },
-          {
-            required_error: 'Bukti pembayaran transfer wajib diunggah sebelum mengirim pendaftaran.',
-            invalid_type_error: 'Bukti pembayaran transfer wajib diunggah dengan format yang valid.'
-          }
-        )
+        foto: z
+          .preprocess(
+            (val) => (val === undefined ? null : val),
+            documentClaimSchema.nullable()
+          )
+          .default(null),
+        buktiBayar: z
+          .preprocess(
+            (val) => (val === undefined ? null : val),
+            documentClaimSchema.nullable()
+          )
+          .default(null)
       },
       {
-        required_error: 'Dokumen persyaratan Akta Kelahiran, KK, dan Bukti Pembayaran wajib dilampirkan.',
+        required_error: 'Dokumen persyaratan Akta Kelahiran dan Kartu Keluarga wajib dilampirkan.',
         invalid_type_error: 'Format dokumen persyaratan tidak valid.'
       }
     )
@@ -519,9 +661,12 @@ const createLegacyPpdbSchema = z
       });
     }
 
-    const docIds = [data.documents.akta.id, data.documents.kk.id, data.documents.buktiBayar.id];
+    const docIds = [data.documents.akta.id, data.documents.kk.id];
     if (data.documents.foto) {
       docIds.push(data.documents.foto.id);
+    }
+    if (data.documents.buktiBayar) {
+      docIds.push(data.documents.buktiBayar.id);
     }
     if (new Set(docIds).size !== docIds.length) {
       ctx.addIssue({
@@ -672,6 +817,69 @@ const updatePpdbStatusSchema = z.object({
   )
 });
 
+const listAdminPaymentSubmissionsQuerySchema = z.object({
+  page: z.coerce
+    .number({
+      invalid_type_error: 'Nomor halaman harus berupa angka.'
+    })
+    .int('Nomor halaman harus berupa bilangan bulat.')
+    .min(1, 'Nomor halaman minimal 1.')
+    .default(1),
+  limit: z.coerce
+    .number({
+      invalid_type_error: 'Batas data per halaman harus berupa angka.'
+    })
+    .int('Batas data per halaman harus berupa bilangan bulat.')
+    .min(1, 'Batas data per halaman minimal 1.')
+    .max(100, 'Batas data per halaman maksimal 100.')
+    .default(10),
+  search: searchFilterField,
+  status: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .enum(PPDB_PAYMENT_STATUSES, {
+        errorMap: () => ({
+          message: "Filter status pembayaran harus salah satu dari 'menunggu', 'disetujui', atau 'ditolak'."
+        })
+      })
+      .optional()
+  )
+});
+
+const paymentSubmissionIdParamsSchema = z.object({
+  id: z
+    .string({
+      required_error: 'ID pengajuan pembayaran wajib diisi.',
+      invalid_type_error: 'ID pengajuan pembayaran harus berupa UUID.'
+    })
+    .trim()
+    .uuid('ID pengajuan pembayaran harus berupa UUID yang valid.')
+});
+
+const reviewPaymentSubmissionSchema = z.object({
+  status: z.enum(PPDB_PAYMENT_STATUSES, {
+    errorMap: (issue) => {
+      if (issue.code === 'invalid_type' && issue.received === 'undefined') {
+        return { message: 'Status verifikasi pembayaran wajib diisi.' };
+      }
+      return {
+        message: "Status verifikasi pembayaran harus salah satu dari 'menunggu', 'disetujui', atau 'ditolak'."
+      };
+    }
+  }),
+  adminNotes: z.preprocess(
+    normalizeOptionalNullablePatchString,
+    z
+      .string({
+        invalid_type_error: 'Catatan admin harus berupa teks.'
+      })
+      .trim()
+      .max(2000, 'Catatan admin maksimal 2000 karakter.')
+      .nullable()
+      .optional()
+  )
+});
+
 const createPpdbSchema = {
   safeParse(rawValue) {
     const isSimple =
@@ -705,6 +913,7 @@ const createPpdbSchema = {
 module.exports = {
   PPDB_DOC_TYPES,
   PPDB_STATUSES,
+  PPDB_PAYMENT_STATUSES,
   PPDB_GROUPS,
   PPDB_UNIFORM_SIZES,
   PPDB_GENDERS,
@@ -716,6 +925,11 @@ module.exports = {
   createLegacyPpdbSchema,
   createPpdbSchema,
   attachPaymentProofSchema,
+  createPaymentSubmissionSchema,
+  checkPaymentSubmissionStatusSchema,
+  listAdminPaymentSubmissionsQuerySchema,
+  paymentSubmissionIdParamsSchema,
+  reviewPaymentSubmissionSchema,
   listPpdbQuerySchema,
   exportPpdbQuerySchema,
   ppdbIdParamsSchema,
